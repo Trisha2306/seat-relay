@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import cockpit from './cockpit.glb?url'
 import { layout } from '../shared/trip.js'
+import { addSafetyDetails } from './safety.js'
 import { dashboard } from './dashboard.js'
 import { addSeats } from './seating.js'
 import { daylight, landscape } from './landscape.js'
@@ -69,7 +70,7 @@ export function buildCoach(scene, invalidate) {
   const length = layout.end * 2
   box(floor, 0, -.06, 0, 2.62, .12, length)
   box(ceiling, 0, 2.09, 0, 2.62, .1, length)
-  box(shell, 0, 1, layout.end-.05, 2.62, 2, .1)
+  addSafetyDetails(scene, box, { shell, trim, steel, black, glass, navy })
   const front = new THREE.Group()
   const cabinLights = []
   const led = new THREE.Color(0xffd490)

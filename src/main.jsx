@@ -143,7 +143,7 @@ function App() {
       return available?.[index] ?? trip.free[index][0] ?? seats[0].id
     }))
     setLeg(from)
-    changeView('front')
+    changeView('view')
     setExpanded(false)
     setError('')
   }
@@ -168,7 +168,7 @@ function App() {
     setExpanded(false)
   }
   const preview = walk || mode === 'aisle' ? 'Center aisle' :
-    mode === 'dashboard' ? 'Driver dashboard' : mode === 'front' ? 'Front of coach' : 'Seat ' + seat.id + ' · ' + seat.position
+    'Seat ' + seat.id + ' · ' + seat.position
   return <>
     <header><div className="bar">
       <div className="logo"><BusFront size={26} /> Seat Relay</div>
@@ -190,22 +190,22 @@ function App() {
                 leg={leg} free={trip?.free[leg] ?? []} walk={walk} reading={reading} />
             </Suspense>
             <div className="tag"><Eye size={16} /> {preview}</div>
-            {mode !== 'dashboard' && <div className="walk">
+            <div className="walk">
               <button aria-label="Reading light" title="Reading light" aria-pressed={reading}
                 onClick={() => setReading(!reading)}><Lightbulb size={18} /></button>
               <button aria-label="Walk toward front" title="Walk toward front"
                 onClick={() => setWalk({ direction: -1 })}><ArrowUp size={18} /></button>
               <button aria-label="Walk toward rear" title="Walk toward rear"
                 onClick={() => setWalk({ direction: 1 })}><ArrowDown size={18} /></button>
-            </div>}
+            </div>
             <span className="hint"><Move size={15} /> Drag to look around</span>
           </div>
           <div className="modes">
-            {Object.entries({ view: 'Seat view', details: 'Seat details', window: 'Window', aisle: 'Cabin overview', front: 'Front view', dashboard: 'Dashboard' }).map(([key, title]) =>
+            {Object.entries({ view: 'Seat view', details: 'Seat details', aisle: 'Cabin overview' }).map(([key, title]) =>
               <button key={key} aria-pressed={!walk && mode === key} onClick={() => changeView(key)}>{title}</button>)}
           </div>
           <div className="caption">
-            <span>{mode === 'front' || mode === 'dashboard' || walk || mode === 'aisle' ? route.origin + ' to ' + route.destination : 'Row ' + (seat.row + 1) + ' · ' + seat.side + ' side · ' + seat.position}</span>
+            <span>{walk || mode === 'aisle' ? route.origin + ' to ' + route.destination : 'Row ' + (seat.row + 1) + ' · ' + seat.side + ' side · ' + seat.position}</span>
             <small>{Math.round(layout.aisle*100)} cm aisle · {Math.round(layout.pitch*100)} cm row spacing</small>
           </div>
         </section>

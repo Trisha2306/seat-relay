@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildings, mountainRange, roadSurface } from './roadside.js'
 
 export const daylight = {
   Morning: { sky: 0x6bade1, haze: 0xf1c4a1, sun: 0xffca8a, position: [-.82, .22, -.5], ambient: 1.46, direct: 2.7, exposure: 1.06 },
@@ -46,23 +47,6 @@ function skyDome() {
         gl_FragColor = vec4(color, 1.);
       }`
   }))
-}
-
-function ridge(radius, elevation, color, phase) {
-  const vertices = [], index = []
-  for (let i = 0; i <= 420; i++) {
-    const a = i * Math.PI / 210
-    const x = radius * Math.cos(a), z = radius * Math.sin(a)
-    const height = elevation * (1 + .29 * Math.sin(6*a + phase) + .18 * Math.cos(13*a)
-      + .08 * Math.cos(31*a + phase) + .027 * Math.sin(96*a))
-    vertices.push(x, -4, z, x, height, z)
-    const j = 2*i
-    if (i) index.push(j-2,j-1,j,j,j-1,j+1)
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-  geometry.setIndex(index)
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
 }
 
 // A palm crown is one mesh. Each frond has a curved spine and a serrated edge.
@@ -122,22 +106,26 @@ function foliageMaterial(random) {
 
 export function landscape(scene) {
   const sky = skyDome()
-  const hills = [ridge(164, 19, 0x7798ad, 3), ridge(119, 10, 0x486877, 1), ridge(90, 4.3, 0x315347, 0)]
+  const hills = [
+    mountainRange(208, 52, 3, 0x7090a9),
+    mountainRange(147, 24, 1, 0x507b81),
+    mountainRange(87, 8, 0, 0x355847)
+  ]
   scene.add(sky, ...hills)
-  scene.fog = new THREE.FogExp2(0xb9d0dd, .0105)
+  scene.fog = new THREE.FogExp2(0xb9d0dd, .0055)
   const road = new THREE.Group()
   scene.add(road)
-  const span = 96
+  const span = 144
   let seed = 37
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   const surface = color => new THREE.MeshStandardMaterial({ color, roughness: .93 })
-  const ground = new THREE.PlaneGeometry(180, 192, 80, 76)
+  const ground = new THREE.PlaneGeometry(250, 350, 100, 104)
   const vertices = ground.attributes.position
   const shades = []
   for (let i = 0; i < vertices.count; i++) {
     const x = vertices.getX(i), z = vertices.getY(i)
-    const slope = Math.max(0, Math.abs(x) - 6)
-    vertices.setZ(i, Math.min(1, slope*.06) * (1.3*Math.sin(x*.14 + z*.034) + .5*Math.sin(z*.18)))
+    const slope = Math.max(0, Math.abs(x) - 19)
+    vertices.setZ(i, Math.min(1, slope*.05) * (2.3*Math.sin(x*.11 + z*.034) + .84*Math.sin(z*.18)))
     shades.push(...new THREE.Color(0x506b27).multiplyScalar(.7 + random()*.65).toArray())
   }
   ground.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3))
@@ -146,18 +134,9 @@ export function landscape(scene) {
   field.rotation.x = -Math.PI/2
   field.position.y = -1.43
   scene.add(field)
-  const asphalt = surface(0x555960), white = surface(0xede9db), steel = surface(0x9ca4a7)
-  const gravel = new Uint8Array(128*128*4)
-  for (let i = 0; i < gravel.length; i+=4) {
-    const tone = 156 + random()*95
-    gravel.set([tone,tone,tone,255], i)
-  }
-  asphalt.map = new THREE.DataTexture(gravel,128,128)
-  asphalt.map.wrapS = asphalt.map.wrapT = THREE.RepeatWrapping
-  asphalt.map.repeat.set(4,48)
-  asphalt.map.generateMipmaps = true
-  asphalt.map.minFilter = THREE.LinearMipmapLinearFilter
-  asphalt.map.needsUpdate = true
+  const asphalt = roadSurface(random)
+  const white = surface(0xede9db), steel = surface(0x9ca4a7)
+  const shoulder = surface(0x9a876d), gutter = surface(0x8b8b7c)
   const stripes = new THREE.BoxGeometry(1,1,1)
   const trunk = new THREE.CylinderGeometry(.07, .13, 1, 8)
   const leaves = crown()
@@ -166,6 +145,19 @@ export function landscape(scene) {
   const shadow = new THREE.CircleGeometry(1, 16)
   shadow.rotateX(-Math.PI/2)
   const shade = new THREE.MeshBasicMaterial({ color: 0x1e2a19, opacity: .33, transparent: true, depthWrite: false })
+  const shadowMap = document.createElement('canvas')
+  shadowMap.width = shadowMap.height = 128
+  const ctx = shadowMap.getContext('2d')
+  const gradient = ctx.createRadialGradient(64,64,8,64,64,64)
+  gradient.addColorStop(0,'rgba(30,38,43,.55)')
+  gradient.addColorStop(1,'rgba(30,38,43,0)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0,0,128,128)
+  const roadShadow = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(shadowMap), transparent: true, depthWrite: false, opacity: .58
+  })
+  const patch = new THREE.PlaneGeometry(1,1)
+  patch.rotateX(-Math.PI/2)
   const grass = new THREE.BufferGeometry()
   const blades = []
   for (let i = 0; i < 14; i++) {
@@ -195,23 +187,40 @@ export function landscape(scene) {
       add(bush,leafMaterial,x,y,z,w,h,w,i*Math.PI/3,shade)
     }
   }
+  const houseWindows = buildings(add, stripes, random, span)
+  const distanceRoad = new THREE.Mesh(new THREE.BoxGeometry(7.4,.06,410),asphalt)
+  distanceRoad.position.set(1.65,-1.31,0)
+  scene.add(distanceRoad)
   for (let section = -1; section <= 1; section++) {
     const base = section * span
     add(stripes,asphalt,1.65,-1.31,base,7.4,.1,span)
-    for (let i = 0; i < 16; i++) add(stripes,white,1.65,-1.25,base-48+i*6,.12,.02,3)
+    for (let i = 0; i < 24; i++) {
+      const z = base-span/2+i*6
+      add(stripes,white,1.65,-1.252,z,.12,.015,3)
+      add(stripes,lamps,1.65,-1.244,z+2.6,.09,.019,.12)
+    }
     for (const side of [-1,1]) {
       const edge = 1.65 + side * 3.5
       add(stripes,white,edge,-1.25,base,.12,.02,span)
+      add(stripes,shoulder,edge+side*1.55,-1.34,base,2.75,.13,span)
+      add(stripes,gutter,edge+side*2.74,-1.215,base,.23,.218,span)
       add(stripes,steel,edge+side*.59,-.69,base,.1,.22,span)
-      for (let i = 0; i < 32; i++) {
-        const z = base - 48 + 3*i
+      add(stripes,steel,edge+side*.55,-.694,base,.05,.06,span)
+      for (let i = 0; i < 48; i++) {
+        const z = base - span/2 + 3*i
+        const buildingZone = side < 0 ? (i >= 5 && i <= 18 || i >= 34 && i <= 43)
+          : (i >= 12 && i <= 26 || i >= 42)
+        if (i%4 === 0) {
+          add(stripes,gutter,edge+side*2.69,-1.105,z,.17,.016,.65)
+          add(stripes,steel,edge+side*.62,-.83,z,.13,.037,.11)
+        }
         add(stripes,steel,edge+side*.59,-1.01,z,.1,.83,.1)
         if (!(i % 3)) add(stripes,lamps,edge+side*.525,-.65,z,.04,.09,.13)
-        const x = edge + side*(2.4 + random()*3)
+        const x = edge + side*(3.4 + random()*2.6)
         const size = .47 + random()*.66
-        canopy(x,-.84,z,size*1.83,size*1.13,new THREE.Color(0xb3d69a).multiplyScalar(.65+random()*.42))
+        if (!buildingZone || i%4 === 0) canopy(x,-.84,z,size*1.58,size*1.07,new THREE.Color(0xb3d69a).multiplyScalar(.65+random()*.42))
         add(shadow,shade,x,-1.32,z,size*1.7,1,size*1.35)
-        if (i%3 === 1) {
+        if (!buildingZone && i%3 === 1) {
           const scale = 1.3 + random() * 1.9
           const x = side*(10 + random()*9)
           add(trunk,bark,x,.12,z,2.2,3.2,2.2)
@@ -220,14 +229,15 @@ export function landscape(scene) {
               scale,scale*.95,new THREE.Color(0x98bf85).multiplyScalar(.55+random()*.65))
           }
         }
-        if (i%2 === 0) {
-          const treeX = side*(7.5+random()*3.8)
+        if (i%2 === 0 && (!buildingZone || i%6 === 0)) {
+          const treeX = side*(8.5+random()*2.2)
           const height = 3.5 + random()*4.2
           add(trunk,bark,treeX,height/2-1.4,z,1,height,1)
-          add(shadow,shade,treeX,-1.32,z,1.85,1,1.46)
+          add(shadow,shade,treeX,-1.37,z,1.85,1,1.46)
+          if (side < 0) add(patch, roadShadow, .32,-1.236,z+3,9,1,5.6,.42)
           add(leaves,palms,treeX,height-1.4,z,1.5,1.5,1.5,random()*6)
         }
-        if (i%4 === 0) {
+        if (i%8 === 0) {
           const pole = edge + side*.99
           add(stripes,steel,pole,1.21,z,.085,5.35,.085)
           add(stripes,steel,pole-side*.54,3.84,z,1.16,.06,.09)
@@ -236,7 +246,7 @@ export function landscape(scene) {
       }
       for (let i = 0; i < 280; i++) {
         const height = .2 + random()*.56
-        add(grass,greens,edge+side*(.72+random()*2.7),-1.39,base-48+random()*96,
+        add(grass,greens,edge+side*(2.99+random()*3.1),-1.39,base-span/2+random()*span,
           1,height,1,random()*6,new THREE.Color().setHSL(.18+random()*.1,.55,.22+random()*.14))
       }
     }
@@ -253,7 +263,7 @@ export function landscape(scene) {
   return {
     advance(seconds, speed) {
       distance = (distance + seconds*speed/3.6) % span
-      road.position.z = distance
+      road.position.z = distance - span/2
     },
     light(time) {
       const preset = daylight[time]
@@ -264,16 +274,20 @@ export function landscape(scene) {
       u.direction.value.fromArray(preset.position).normalize()
       u.night.value = Number(time === 'Night')
       scene.fog.color.set(preset.haze)
+      if (time === 'Morning') scene.fog.color.lerp(new THREE.Color(0x9bbfd9), .62)
       const brightness = time === 'Night' ? .19 : time === 'Evening' ? .72 : 1
       field.material.color.setScalar(brightness)
       greens.color.setScalar(brightness)
       leafMaterial.color.setScalar(brightness)
       palms.color.setScalar(brightness)
-      asphalt.color.set(0x555960).multiplyScalar(time === 'Night' ? .48 : 1)
+      asphalt.color.setScalar(time === 'Night' ? .48 : 1)
+      houseWindows.emissiveIntensity = time === 'Night' ? .86 : time === 'Evening' ? .23 : 0
       white.color.set(0xede9db).multiplyScalar(time === 'Night' ? .5 : 1)
+      roadShadow.opacity = time === 'Night' ? .1 : .55
       lamps.emissiveIntensity = time === 'Night' ? 6 : time === 'Evening' ? 1.8 : .04
-      hills.forEach((hill,index) => {
-        hill.material.color.set([0x7798ad,0x486877,0x315347][index]).multiplyScalar(time === 'Night' ? .12 : .85)
+      hills.forEach(hill => {
+        hill.material.color.setScalar(time === 'Night' ? .34 : .74)
+        hill.material.emissiveIntensity = time === 'Night' ? .1 : .6
       })
     }
   }

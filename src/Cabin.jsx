@@ -13,8 +13,9 @@ function createCabin(canvas, choose) {
   const effects = optics(renderer, scene, camera)
   const ray = new THREE.Raycaster()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let frame, animation, pointer, disposed = false, mode = 'view'
+  let frame, animation, pointer, disposed = false
   let lastMinute = -1
+  let facingRear = false
   let startMinute = 0
   let endMinute = 0
   let elapsed = 0
@@ -61,7 +62,7 @@ function createCabin(canvas, choose) {
       if (t === 1) animation = null
     }
     camera.getWorldDirection(view)
-    coach.mirror.visible = mode !== 'dashboard' && view.z < -.35 && camera.position.z < -2.4
+    coach.mirror.visible = view.z < -.35 && camera.position.z < -2.4
     effects.draw()
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(draw)
@@ -69,10 +70,7 @@ function createCabin(canvas, choose) {
   const coach = buildCoach(scene, () => { if (!animation) draw() })
   const { marker, hitboxes } = coach
   function updateLens() {
-    camera.fov = mode === 'dashboard' ? (camera.aspect < 1 ? 83 : 48) :
-      mode === 'front' ? (camera.aspect < 1 ? 72 : 58) : camera.aspect < 1 ? 85 : 72
-    // The instrument close-up looks through the space between the wheel and fascia.
-    camera.near = mode === 'dashboard' ? .31 : .035
+    camera.fov = camera.aspect < 1 ? 85 : 72
     camera.updateProjectionMatrix()
   }
   function resize() {
@@ -88,26 +86,18 @@ function createCabin(canvas, choose) {
   observer.observe(canvas)
   function move(seat, nextMode) {
     cancelAnimationFrame(frame)
-    mode = nextMode
-    const front = mode === 'front'
-    const overview = mode === 'aisle'
-    const windowView = mode === 'window'
-    updateLens()
-    const inspect = mode === 'details'
-    const to = mode === 'dashboard' ? new THREE.Vector3(.71, 1.115, -7.47 + layout.cockpitOffset) :
-      windowView ? new THREE.Vector3(Math.sign(seat.x)*.83, 1.26, seat.z-.17) :
-      front ? new THREE.Vector3(-.04, 1.53, -5.92 + layout.cockpitOffset) :
-      overview ? new THREE.Vector3(0, 1.64, layout.end-.29) :
-      new THREE.Vector3(inspect ? Math.sign(seat.x) * .12 : seat.x, inspect ? 1.33 : 1.21,
+    facingRear = false
+    const overview = nextMode === 'aisle'
+    const inspect = nextMode === 'details'
+    const side = Math.sign(seat.x)
+    const to = overview ? new THREE.Vector3(0, 1.64, layout.end-.29) :
+      new THREE.Vector3(inspect ? side * .12 : seat.x, inspect ? 1.33 : 1.21,
         seat.z + (inspect ? -.42 : -.03))
-    const heading = mode === 'dashboard' || overview ? 0 :
-      windowView ? -Math.sign(seat.x)*1.39 : front ? -.11 : inspect ? -Math.sign(seat.x) * 2.12 :
-      -Math.sign(seat.x) * (seat.position === 'Window' ? .83 : .42)
-    const angle = mode === 'dashboard' ? -.30 : windowView ? .12 :
-      front ? (camera.aspect < 1 ? .04 : -.08) : overview ? -.18 : inspect ? -.57 : -.07
+    const heading = overview ? 0 : -side * (inspect ? 2.12 : seat.position === 'Window' ? .83 : .42)
+    const angle = overview ? -.18 : inspect ? -.57 : -.07
     marker.position.set(seat.x, .52, seat.z)
     marker.visible = overview
-    if (reduced.matches || camera.position.y === 0 || mode === 'window' || mode === 'dashboard' || mode === 'front') {
+    if (reduced.matches || camera.position.y === 0) {
       animation = null
       camera.position.copy(to)
       camera.rotation.set(angle, heading, 0)
@@ -181,11 +171,13 @@ function createCabin(canvas, choose) {
     walk(direction) {
       animation = null
       marker.visible = false
-      mode = 'aisle'
-      updateLens()
-      camera.position.set(0, 1.54, THREE.MathUtils.clamp(camera.position.z + direction*layout.pitch,
-        layout.firstRow-.48, layout.end-.29))
-      camera.rotation.set(-.13, 0, 0)
+      const rear = layout.end - .29
+      const next = camera.position.z + direction * layout.pitch
+      // At the last row a further step turns the passenger toward the rear glass.
+      facingRear = direction > 0 && (camera.position.z >= rear - .01 || facingRear)
+      const z = facingRear ? layout.end - 1.92 : THREE.MathUtils.clamp(next, layout.firstRow-.48, rear)
+      camera.position.set(0, facingRear ? 1.42 : 1.54, z)
+      camera.rotation.set(facingRear ? -.06 : -.13, facingRear ? Math.PI : 0, 0)
       draw()
     },
     dispose() {
