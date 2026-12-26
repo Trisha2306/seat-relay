@@ -37,7 +37,7 @@ function createCabin(canvas, choose) {
       elapsed += delta
     }
     lastFrame = now
-    const minute = Math.min(endMinute, startMinute + Math.floor(elapsed / 60))
+    const minute = Math.min(endMinute, startMinute + Math.floor(elapsed / 60)) % 1440
     if (minute !== lastMinute) {
       const time = [Math.floor(minute/60), minute%60].map(n => String(n).padStart(2,'0')).join(':')
       const light = lightingFor(time)
@@ -153,7 +153,7 @@ function createCabin(canvas, choose) {
         return 60 * hour + minute
       }
       startMinute = toMinutes(timetable[leg])
-      endMinute = toMinutes(timetable[leg+1])
+      endMinute = startMinute + (timetable[leg+1].at - timetable[leg].at) / 60000
       elapsed = 0
       lastMinute = -1
       lastFrame = 0

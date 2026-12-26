@@ -2,17 +2,19 @@
 
 [Interactive coach](https://trisha2306.github.io/seat-relay/) · [Automated checks](https://github.com/Trisha2306/seat-relay/actions)
 
-A bus can have an empty seat on every stretch of a route and still have no single seat available for the whole journey. Seat Relay offers a single booking with a seat change at an intermediate stop. A passenger can inspect both seats in a navigable 3D coach before deciding.
+Seat Relay is a MERN bus booking app with 70 cities, 15 bidirectional corridors and a navigable 50-seat coach. Each passenger can inspect their seat before booking. The planner gives priority to a single seat for the entire ride.
 
 ## Book a trip
 
-1. Search between Visakhapatnam, Tuni and Rajahmundry in either direction. Pick a date within the next 30 days and a party of one to four people. The timetable uses Indian Standard Time. The initial results show tomorrow's departures.
-2. Compare the fare for the whole group, the boarding and arrival times, and whether anyone needs to change seats. Try the 06:40 Coastal Express for a change at Tuni or the evening Coromandel for a through seat.
-3. Select a passenger and a stretch. Tap a seat in the map or the 3D cabin. Drag to look around, walk the 57 cm aisle and inspect the seat. The route sign, clock and lighting follow the chosen bus. The seat map works without WebGL 2.
-4. Review the boarding point, drop-off, seats and fare. If anyone changes seats, accept the change. Hold the whole booking for up to two minutes, enter a name for each passenger and a contact mobile number, then confirm. The fare is due on boarding.
-5. Print the ticket or copy the private booking code. **My bookings** lists tickets saved on this browser. In the full app you can retrieve a booking on another device with the full code. Cancel before boarding to release all the seats.
+1. Search cities by name or alias, such as Vizag or Bangalore. The destination list shows cities served from the origin. Choose a date within 30 days and up to four passengers. All times are in Indian Standard Time.
+2. Compare times, fares and through seats. Filter for window seats, sort by price or open the route timeline. A +1 beside arrival means the next day.
+3. Choose boarding and drop-off points. Select a passenger and a seat on the map or in the 3D cabin. Drag to look around and use the arrows to walk the aisle. Select another seat to compare the two.
+4. Review the fare, hold the seats for up to two minutes and enter passenger details. Use a test number such as 9000000000. Choose UPI or card. Both test methods always succeed for a valid active reservation. No bank data is requested and no money moves.
+5. Print the ticket, check the reporting time or open the boarding point in Maps. Use **My bookings** to reopen a ticket, or cancel before boarding to release the seats.
 
-The [interactive site](https://trisha2306.github.io/seat-relay/) runs the entire flow in one browser using local storage. Use test names and a test mobile number such as 9000000000. The Node application below uses MongoDB for shared availability and ticket retrieval across browsers.
+Try Hyderabad to Bengaluru for a through seat on an overnight service. For the optional seat-change flow, search Visakhapatnam to Rajahmundry and choose **View seat change** on Coastal Express AE1. The coach has no through seats for that trip. The passenger can accept a change at Tuni or book another departure.
+
+The [interactive site](https://trisha2306.github.io/seat-relay/) stores practice bookings in the current browser. The Node app below uses MongoDB for shared availability and ticket lookup across devices.
 
 ## Setup
 
@@ -30,8 +32,8 @@ Open http://127.0.0.1:3048. Set `MONGODB_URI` to use another MongoDB host. For d
 ## Implementation
 
 - React renders search results, the 50-seat selection, checkout and ticket. Three.js loads the Blender cockpit on demand. Shared seat coordinates keep the map and 3D cabin aligned. The renderer uses instanced road and landscape geometry, a planar mirror, bloom and tone mapping.
-- `shared/services.js` creates three departures per direction per day. Each date, direction and departure has its own inventory. The planner prioritises a common seat and then minimises row changes, with a half-row penalty for crossing the aisle. It assigns each passenger a distinct seat on each requested stretch.
-- Express validates the journey, seat plan, seat-change consent, passenger names and contact number. The browser cannot supply a fare. The server calculates prices from the published timetable and refuses a hold after the passenger's boarding time.
+- `shared/services.js` generates three departures per direction per corridor per day, including overnight services. The cities and timings are defined in `shared/network.js`. Each date, direction and departure has its own inventory. The planner intersects availability across every requested stretch and prefers adjacent seats for groups. If there are too few through seats, it checks each possible intermediate stop for a single optional change. It assigns each passenger a distinct seat on each requested stretch.
+- Express validates the journey, seat plan, seat-change consent, passenger names and contact number. The browser cannot set the fare or payment status. The server records the simulated payment reference and reservation in the same write. The server calculates prices from the published timetable and refuses a hold after the passenger's boarding time.
 - MongoDB stores a document per departure. A conditional replacement writes the whole group once. If another client wins, the service reads the latest revision and checks every requested seat again. An overlapping plan receives HTTP 409. Expired holds and cancelled tickets release their seats. The ticket keeps its cancellation status.
 - The full random booking code is sent in the `X-Booking-Key` header. The short reference printed on the ticket cannot retrieve or cancel a booking. The browser stores codes locally for quick access.
 
@@ -52,7 +54,7 @@ npx playwright install chromium
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:browser
 ```
 
-The local tests cover geometry, availability, expiry, consent, retries and overlapping requests. The MongoDB integration check requires the environment variable. The browser test uses a 390 px viewport and checks search, the cabin, group checkout, ticket retrieval in a second browser context and cancellation. Both database tests use isolated temporary databases.
+The local tests cover geometry, availability, expiry, consent, retries and overlapping requests. The MongoDB integration check requires the environment variable. The browser test uses a 390 px viewport and checks city aliases, boarding points, cabin navigation, both payment methods, ticket retrieval in a second browser context and cancellation. Both database tests use isolated temporary databases.
 
 ## Code0 review
 
@@ -66,4 +68,4 @@ During assisted development, the Code0 VS Code extension reviewed three Seat Rel
 
 ## Limits
 
-The timetable, boarding points, initial occupancy and fares are illustrative. There is no live operator feed, online payment, SMS service, account login or identity verification. The booking code grants access to the ticket, so keep it private. The public practice site saves data locally and cannot share availability across devices. The full app refreshes availability every two seconds and revalidates at checkout. The simulated coach travels at 40 km/h. Its 104 cm row spacing is measured between corresponding points on consecutive seats.
+The timetable, boarding points, initial occupancy and fares are illustrative. The UPI and card flows are local simulations. There is no live operator feed, payment provider, SMS service, account login or identity verification. The booking code grants access to the ticket, so keep it private. The public practice site saves data locally and cannot share availability across devices. The full app refreshes availability every two seconds and revalidates at checkout. The simulated coach travels at 40 km/h. Its 104 cm row spacing is measured between corresponding points on consecutive seats.

@@ -1,6 +1,6 @@
 import { reserve, search, ticket } from '../shared/booking.js'
 import { seedFor, serviceFor, travelDate } from '../shared/services.js'
-import { view } from '../shared/trip.js'
+import { view, routeFor } from '../shared/trip.js'
 
 export const demo = import.meta.env.MODE === 'demo'
 const prefix = 'seat-relay.departure.'
@@ -8,7 +8,7 @@ const historyKey = 'seat-relay.tickets'
 export const saved = () => JSON.parse(localStorage.getItem(historyKey) || '[]')
 
 export function remember(service, own) {
-  const entry = { id: service.id, name: service.name, token: own.token }
+  const entry = { id: service.id, date: service.schedule[routeFor(own.plans[0]).from].date, name: service.name, token: own.token }
   localStorage.setItem(historyKey, JSON.stringify([entry, ...saved().filter(t => t.token !== own.token)]))
 }
 
