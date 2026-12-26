@@ -69,7 +69,7 @@ try {
   await other.getByText('Asha Rao').waitFor()
   await other.getByRole('button', { name: 'Cancel booking' }).click()
   await other.getByRole('button', { name: 'Confirm cancellation' }).click()
-  await other.getByText('Booking cancelled').waitFor()
+  await other.getByRole('heading', { name: 'Booking cancelled' }).waitFor()
   await page.reload()
   await search()
   await button('View seat change').waitFor()
