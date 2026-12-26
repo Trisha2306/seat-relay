@@ -1,4 +1,20 @@
 export const stops = ['Visakhapatnam', 'Tuni', 'Rajahmundry']
+export const schedule = [
+  { time: '06:40', point: 'Visakhapatnam RTC Complex', fare: 220 },
+  { time: '09:10', point: 'Tuni bus station', fare: 190 },
+  { time: '11:25', point: 'Rajahmundry bus station' }
+]
+
+export function fareFor(plan) {
+  return plan.reduce((total, id, leg) => id === null ? total : total + schedule[leg].fare, 0)
+}
+
+export function passengerName(value) {
+  if (typeof value !== 'string' || value.length > 60) return null
+  const name = value.trim().replace(/ +/g, ' ')
+  return /^[\p{L}\p{M} .’'-]+$/u.test(name) && name.match(/\p{L}/gu)?.length >= 2 ? name : null
+}
+
 export const holdMs = 120000
 export const seats = Array.from({ length: 50 }, (_, index) => {
   const row = Math.floor((index + 2) / 4)
@@ -88,7 +104,13 @@ export function change(trip, action, now) {
   } else if (type === 'confirm') {
     if (!existing) throw new BookingError('Your hold expired. Choose again.')
     if (existing.confirmed) return trip
-    reservations[reservations.indexOf(existing)] = { ...existing, confirmed: true }
+    const passenger = passengerName(action.passenger)
+    if (action.passenger !== undefined && !passenger) {
+      throw new BookingError('Enter a valid passenger name.', 400)
+    }
+    reservations[reservations.indexOf(existing)] = {
+      ...existing, confirmed: true, ...(passenger && { passenger })
+    }
   } else if (type === 'release') {
     if (existing?.confirmed) throw new BookingError('This journey is already confirmed.')
     if (!existing) return trip

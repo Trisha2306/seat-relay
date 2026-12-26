@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { MongoClient } from 'mongodb'
-import { seats, initialTrip, holdMs, change, inventory, suggest, routeFor } from '../shared/trip.js'
+import { seats, initialTrip, holdMs, change, inventory, suggest, routeFor, fareFor } from '../shared/trip.js'
 import { createApp } from '../server/app.js'
 import { openTrip } from '../server/store.js'
 
@@ -47,6 +47,20 @@ test('single-leg bookings reserve only the requested stretch and restore its end
   assert.equal(routeFor(both.reservations[1].plan).origin, 'Tuni')
   assert.equal(routeFor(hold.plan).destination, 'Rajahmundry')
   assert.throws(() => change(held, { ...hold, token: randomUUID(), plan: [14, 14] }, 2), /taken/)
+})
+
+test('the ticket uses the selected fare and validates the passenger name', () => {
+  assert.equal(fareFor([14, null]), 220)
+  assert.equal(fareFor([null, 12]), 190)
+  assert.equal(fareFor(hold.plan), 410)
+  const trip = change(initialTrip(), hold, 0)
+  const confirm = { type: 'confirm', token: hold.token }
+  for (const passenger of [' ', 'A', '1234', 'a'.repeat(61), null]) {
+    assert.throws(() => change(trip, { ...confirm, passenger }, 1), /passenger name/)
+  }
+  const booked = change(trip, { ...confirm, passenger: '  N.  Rao  ' }, 1)
+  assert.equal(booked.reservations[0].passenger, 'N. Rao')
+  assert.equal(trip.reservations[0].confirmed, false)
 })
 
 test('hold expires at the exact deadline and both seats reopen', () => {

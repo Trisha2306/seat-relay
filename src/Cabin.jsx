@@ -2,35 +2,61 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { buildCoach } from './coach.js'
 import { seats } from '../shared/trip.js'
-import fields from './fields.webp'
+import { optics } from './lighting.js'
 
 function createCabin(canvas, choose) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(75, 1, .035, 80)
+  const camera = new THREE.PerspectiveCamera(75, 1, .035, 310)
   camera.rotation.order = 'YXZ'
+  const effects = optics(renderer, scene, camera)
   const ray = new THREE.Raycaster()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let frame, animation, pointer, disposed = false, front = false
+  let frame, animation, pointer, disposed = false, front = false, moving = false
+  let lastFrame = 0
+  let available = []
+  const view = new THREE.Vector3()
   function draw() {
     if (disposed) return
+    if (moving && !animation && lastFrame && performance.now()-lastFrame < 32) {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(draw)
+      return
+    }
+    if (moving && !document.hidden) {
+      const now = performance.now()
+      if (lastFrame) coach.advance(Math.min(.08, (now - lastFrame) / 1000))
+      lastFrame = now
+    }
     if (animation) {
       const { start, from, to, yaw, pitch, heading, angle } = animation
       const t = Math.min(1, (performance.now() - start) / 850)
       const smooth = t * t * (3 - 2 * t)
       camera.position.lerpVectors(from, to, smooth)
-      camera.position.y += .36 * Math.sin(Math.PI * t)
+      if (from.distanceTo(to) > .9) {
+        // Travel down the aisle before moving sideways into a seat.
+        const across = Math.min(1, t*4, (1-t)*4)
+        camera.position.x *= 1 - across
+        camera.position.y += .22 * Math.sin(Math.PI*t)
+      }
       camera.rotation.y = THREE.MathUtils.lerp(yaw, heading, smooth)
       camera.rotation.x = THREE.MathUtils.lerp(pitch, angle, smooth)
       if (t === 1) animation = null
-      else frame = requestAnimationFrame(draw)
     }
-    renderer.render(scene, camera)
+    camera.getWorldDirection(view)
+    coach.mirror.visible = view.z < -.35 && camera.position.z < -2.4
+    effects.draw()
+    if (moving || animation) {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(draw)
+    }
   }
-  const { marker, hitboxes, setRoute } = buildCoach(scene, () => { if (!animation) draw() })
+  const coach = buildCoach(scene, () => { if (!animation) draw() })
+  coach.light('Day')
+  const { marker, hitboxes, setRoute } = coach
   function updateLens() {
-    camera.fov = front && camera.aspect >= 1 ? 58 : camera.aspect < 1 ? 87 : 75
+    camera.fov = front ? (camera.aspect < 1 ? 72 : 58) : camera.aspect < 1 ? 87 : 75
     camera.updateProjectionMatrix()
   }
   function resize() {
@@ -39,6 +65,7 @@ function createCabin(canvas, choose) {
     camera.aspect = width / height
     updateLens()
     renderer.setSize(width, height, false)
+    effects.resize()
     if (!animation) draw()
   }
   const observer = new ResizeObserver(resize)
@@ -47,17 +74,20 @@ function createCabin(canvas, choose) {
     cancelAnimationFrame(frame)
     front = mode === 'front'
     const overview = mode === 'aisle'
+    const windowView = mode === 'window'
     updateLens()
     const inspect = mode === 'details'
-    const to = front ? new THREE.Vector3(-.04, 1.53, -5.92) : overview ? new THREE.Vector3(0, 1.64, 6.38) :
+    const to = windowView ? new THREE.Vector3(Math.sign(seat.x)*.83, 1.26, seat.z-.17) :
+      front ? new THREE.Vector3(-.04, 1.53, -5.92) :
+      overview ? new THREE.Vector3(0, 1.65, 6.39) :
       new THREE.Vector3(inspect ? Math.sign(seat.x) * .12 : seat.x, inspect ? 1.36 : 1.21,
         seat.z + (inspect ? -.36 : .014))
-    const heading = front ? -.11 : overview ? 0 : inspect ? -Math.sign(seat.x) * 2.12 :
+    const heading = windowView ? -Math.sign(seat.x)*1.39 : front ? -.11 : overview ? 0 : inspect ? -Math.sign(seat.x) * 2.12 :
       -Math.sign(seat.x) * (seat.position === 'Window' ? .83 : .42)
-    const angle = front ? -.08 : overview ? -.18 : inspect ? -.57 : -.07
+    const angle = windowView ? .12 : front ? (camera.aspect < 1 ? .04 : -.08) : overview ? -.18 : inspect ? -.57 : -.07
     marker.position.set(seat.x, .52, seat.z)
     marker.visible = overview
-    if (reduced.matches || camera.position.y === 0) {
+    if (reduced.matches || camera.position.y === 0 || mode === 'window') {
       animation = null
       camera.position.copy(to)
       camera.rotation.set(angle, heading, 0)
@@ -74,40 +104,84 @@ function createCabin(canvas, choose) {
     pointer = { x: event.clientX, y: event.clientY, yaw: camera.rotation.y, pitch: camera.rotation.x }
     canvas.setPointerCapture(event.pointerId)
   }
+  function targetAt(event) {
+    const box = canvas.getBoundingClientRect()
+    ray.setFromCamera({ x: (event.clientX - box.left) / box.width * 2 - 1,
+      y: 1 - (event.clientY - box.top) / box.height * 2 }, camera)
+    return ray.intersectObjects(hitboxes)[0]?.object.userData.id
+  }
   function drag(event) {
+    if (!pointer && event.pointerType === 'mouse') {
+      const id = targetAt(event)
+      canvas.style.cursor = available.includes(id) ? 'pointer' : 'grab'
+      canvas.title = id ? 'Seat ' + id + (available.includes(id) ? ' · Available' : ' · Unavailable') : ''
+    }
     if (!pointer || !event.isPrimary) return
     const dx = event.clientX - pointer.x
     const dy = event.clientY - pointer.y
     if (Math.hypot(dx, dy) < 5 && !pointer.dragged) return
     pointer.dragged = true
-    camera.rotation.y = pointer.yaw + dx * .005
+    camera.rotation.y = pointer.yaw - dx * .005
     camera.rotation.x = THREE.MathUtils.clamp(pointer.pitch + dy * .005, -1.25, 1.15)
     draw()
   }
   function up(event) {
     if (!pointer || !event.isPrimary) return
     if (!pointer.dragged && event.type === 'pointerup') {
-      const box = canvas.getBoundingClientRect()
-      ray.setFromCamera({ x: (event.clientX - box.left) / box.width * 2 - 1,
-        y: 1 - (event.clientY - box.top) / box.height * 2 }, camera)
-      const target = ray.intersectObjects(hitboxes)[0]
-      if (target) choose(target.object.userData.id)
+      const id = targetAt(event)
+      if (id) choose(id)
     }
     pointer = null
+    if (moving) draw()
   }
   const events = { pointerdown: down, pointermove: drag, pointerup: up, pointercancel: up }
   for (const [key, action] of Object.entries(events)) canvas.addEventListener(key, action)
   return {
     move, setRoute,
+    light(time) {
+      lastFrame = 0
+      coach.light(time)
+      effects.light(time)
+      draw()
+    },
+    travel(active) {
+      moving = active
+      coach.setSpeed(active)
+      lastFrame = 0
+      draw()
+    },
+    readingLight(selected, active) {
+      coach.readingLight(seats[selected-1], active)
+      draw()
+    },
+    availability(selected, free) {
+      available = free
+      coach.highlight(selected, free)
+      draw()
+    },
+    walk(direction) {
+      animation = null
+      marker.visible = false
+      camera.position.set(0, 1.54, THREE.MathUtils.clamp(camera.position.z + direction*.94, -6.25, 6.32))
+      camera.rotation.set(-.13, 0, 0)
+      draw()
+    },
     dispose() {
       disposed = true
       observer.disconnect()
       cancelAnimationFrame(frame)
       for (const [key, action] of Object.entries(events)) canvas.removeEventListener(key, action)
-      for (const mesh of hitboxes) mesh.geometry.dispose()
+      for (const mesh of hitboxes) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+      effects.dispose()
       scene.traverse(mesh => {
         mesh.geometry?.dispose()
         mesh.material?.map?.dispose()
+        mesh.material?.normalMap?.dispose()
+        mesh.material?.roughnessMap?.dispose()
+        if (mesh.isReflector) mesh.dispose()
         mesh.material?.dispose()
         if (mesh.isInstancedMesh) mesh.dispose()
       })
@@ -116,7 +190,7 @@ function createCabin(canvas, choose) {
   }
 }
 
-export default function Cabin({ selected, choose, mode, route }) {
+export default function Cabin({ selected, choose, mode, route, time, moving, free, walk, reading }) {
   const canvas = useRef(null)
   const player = useRef(null)
   const latest = useRef(choose)
@@ -133,8 +207,13 @@ export default function Cabin({ selected, choose, mode, route }) {
   useEffect(() => {
     player.current?.setRoute(route.origin, route.destination)
   }, [route.origin, route.destination])
-  useEffect(() => { player.current?.move(seats[selected - 1], mode) }, [selected, mode])
-  return fallback ? <div className="fallback" style={{ backgroundImage: 'url(' + fields + ')' }}>
+  useEffect(() => { if (!walk) player.current?.move(seats[selected - 1], mode) }, [selected, mode, walk])
+  useEffect(() => { player.current?.light(time) }, [time])
+  useEffect(() => { player.current?.travel(moving) }, [moving])
+  useEffect(() => { player.current?.readingLight(selected, reading) }, [selected, reading])
+  useEffect(() => { player.current?.availability(selected, free) }, [selected, free])
+  useEffect(() => { if (walk) player.current?.walk(walk.direction) }, [walk])
+  return fallback ? <div className="fallback">
     <p>3D requires WebGL 2. You can still book from the seat map.</p>
   </div> : <canvas ref={canvas} aria-label={route.origin + " to " + route.destination + ". 3D coach. Drag to look around or select a seat on the map."} />
 }

@@ -7,9 +7,9 @@ A bus can have an empty seat on every stretch of a route and still have no singl
 ## Try the journey
 
 1. Select the boarding stop and destination. Open **Front view** to see the selected journey on the sign above the windshield and the destination on the dashboard. For the full Visakhapatnam–Rajahmundry departure, eight seats are available on each stretch. The two sets have no common seat.
-2. Drag inside the cabin to look around. Select a seat on the map or tap an available seat in the cabin. The seat map and camera share the same 50 positions.
+2. Drag inside the cabin to look around. Use the arrows to walk the aisle, switch on the reading light or choose **Start ride** for a moving scene. The Day, Evening and Night controls change the preview lighting. Select a seat on the map or tap an available seat in the cabin. The seat map and camera share the same 50 positions.
 3. Switch from **Seat 14** to **Seat 12** in the journey bar. The first is a right window seat and the second a left aisle seat in the same row. The change happens at Tuni.
-4. Review the two seats, accept the change and hold the reservation for two minutes. Confirm it, release the hold or wait for expiry. There is no payment.
+4. Review both seats and the fare. Accept the change, hold the reservation for two minutes and enter a passenger name. Confirm to open a printable ticket, or release the hold to change seats.
 5. In the hosted demonstration, the circular arrow restores the departure. The demo saves bookings in the current browser. The full app uses MongoDB and shares inventory across clients.
 
 ## Setup
@@ -27,7 +27,7 @@ Open http://127.0.0.1:3048. Set `MONGODB_URI` to use another MongoDB host. For d
 
 ## Implementation
 
-- React renders the map, journey controls and checkout. Three.js loads the Blender cockpit from a GLB file, builds the passenger area from shared seat coordinates and animates a camera between positions. The scenery is an illustrative panorama. A 2D map remains usable without WebGL 2.
+- React renders the map, journey controls and checkout. Three.js loads the Blender cockpit from a GLB file, builds the passenger area from shared seat coordinates and animates a camera between positions. Instanced geometry builds the road, palms, grass and roadside lights. The sky and upholstery are generated in code. The renderer uses a planar rear-view mirror, depth-based light scattering, bloom and tone mapping on supported GPUs. A 2D map remains usable without WebGL 2.
 - `shared/trip.js` tracks two sets of available seats. A null entry in a plan means the passenger does not travel on that stretch. For a full journey it prioritises a common seat. If none exists, it minimises row changes and uses a half-row penalty for crossing the aisle. Empty stretches return no plan.
 - Express exposes `GET /api/trip` for availability and `POST /api/trip` for hold, confirm and release. A random per-session key identifies a reservation. The client refreshes availability every two seconds.
 - MongoDB stores one trip document. A conditional replacement checks the revision and saves the whole plan once. In a race the API rereads the trip and validates all requested seats again, up to three attempts. A conflict returns HTTP 409. The API rejects invalid requests with 400 and reports storage failures with 503.
@@ -41,7 +41,7 @@ npx playwright install chromium
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:browser
 ```
 
-The local tests cover geometry, availability, expiry, consent, retries and overlapping requests. The MongoDB integration check requires the environment variable. The browser test uses a 390 px viewport and verifies the booking survives reload. Both database tests use isolated temporary databases.
+The local tests cover geometry, availability, expiry, consent, retries and overlapping requests. The MongoDB integration check requires the environment variable. The browser test uses a 390 px viewport and verifies the ticket survives reload. Both database tests use isolated temporary databases.
 
 ## Code0 review
 
@@ -55,4 +55,4 @@ During assisted development, the Code0 VS Code extension reviewed three Seat Rel
 
 ## Limits
 
-This is one fixed departure for one passenger per booking. It has no external operator integration, payment, user accounts or passenger identity verification. Seat positions are illustrative. The shared document suits a small coach, and the two-second refresh can briefly show stale availability. The server checks availability again before committing a hold.
+This is one fixed departure for one passenger per booking. Times, boarding points and fares are illustrative. Use a test name in the public demo. The 3D scenery is a simulation of a highway. It has no external operator integration, payment, user accounts or passenger identity verification. Seat positions are illustrative. The shared document suits a small coach, and the two-second refresh can briefly show stale availability. The server checks availability again before committing a hold.

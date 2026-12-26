@@ -23,10 +23,13 @@ header { background: white; border-bottom: 1px solid var(--line) }
 .logo { font-size: 23px; font-weight: 770; letter-spacing: -.9px }
 .logo svg { color: var(--blue) }
 .route { text-align: center }
-.stops select { padding: 5px 6px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-weight: 650; color: inherit; background: white; cursor: pointer }
+.stop { position: relative; text-align: left; min-width: 0 }
+.stop span { position: absolute; top: 5px; left: 13px; font-size: 11px; color: var(--muted); pointer-events: none }
+.stop svg { position: absolute; right: 12px; top: 17px; pointer-events: none; color: var(--muted) }
+.stops select { appearance: none; width: 100%; padding: 19px 38px 6px 12px; border: 1px solid var(--line);
+  border-radius: 9px; font: inherit; font-weight: 650; color: inherit; background: white; cursor: pointer }
 .stops select:disabled { opacity: 1; cursor: default }
 .stops svg { flex-shrink: 0 }
-.route small { margin-top: 3px }
 .passenger { font-size: 14px; font-weight: 600 }
 .passenger button { padding: 8px; display: flex; border: 1px solid var(--line); border-radius: 8px }
 main { padding: 22px 0 }
@@ -40,6 +43,15 @@ canvas:active { cursor: grabbing }
 .fallback p, .tag, .hint { background: #0c1a30d9; color: white; padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 550 }
 .tag, .hint { position: absolute; top: 18px; left: 18px; pointer-events: none }
 .hint { top: auto; bottom: 16px; left: auto; right: 16px; font-weight: 450 }
+.lighting,.drive,.walk { position: absolute; display:flex; color:white; background:#0b182ce0; border-radius:10px; padding:4px; gap:2px; font-size:13px }
+.lighting { top:18px; right:18px }
+.lighting button,.walk button,.drive { display:flex; gap:6px; align-items:center; padding:8px 11px; border-radius:7px }
+.lighting button[aria-pressed=true] { background:#fff; color:#213041 }
+.walk { right:18px; top:50%; transform:translateY(-50%); flex-direction:column }
+.walk button { padding:11px }
+.walk button[aria-pressed=true] { color:#172538; background:#ffdc84 }
+.walk button:hover,.drive:hover { background:#263c56 }
+.drive { left:18px; bottom:16px; padding:10px 14px }
 .modes { gap: 25px; padding: 0 22px; border-bottom: 1px solid var(--line) }
 .modes button { font-size: 14px; font-weight: 600; color: var(--muted); padding: 15px 0 12px; border-bottom: 3px solid transparent }
 .modes button[aria-pressed=true] { color: var(--blue); border-color: var(--blue) }
@@ -78,9 +90,32 @@ dialog { padding: 26px; width: min(440px, 92vw); color: inherit; box-shadow: 0 2
 dialog[open] { animation: appear .2s ease-out }
 dialog::backdrop { background: #0d1a3277 }
 dialog p { font-size: 14px; color: var(--muted) }
-dialog label { display: flex; align-items: start; gap: 10px; margin: 20px 0; cursor: pointer }
-dialog input { accent-color: var(--blue); width: 18px; height: 18px; flex-shrink: 0 }
-dialog .primary { width: 100%; margin-top: 20px }
+dialog .consent { display: flex; align-items: start; gap: 10px; margin: 20px 0; cursor: pointer }
+dialog input[type=checkbox] { accent-color: var(--blue); width: 18px; height: 18px; flex-shrink: 0 }
+dialog .primary { width: 100%; margin-top: 16px }
+dialog h2, .boarding, .holdInfo { display:flex; align-items:center; gap:8px }
+dialog .mapTitle button { display:flex; padding:6px }
+.times, .leg, .ticket, .total { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.times { margin: 20px 0 12px }
+.times div { display:grid; gap:2px; font-size:14px }
+.times div:last-child { text-align:right }
+.times strong { font-size:23px; letter-spacing: -.7px }
+.times svg { color: var(--muted) }
+.boarding { font-size:13px; color:var(--muted); padding-bottom:14px; border-bottom:1px solid var(--line) }
+.transfer { color: #7c4d10; background: #fdf3df; padding: 12px; border-radius: 8px; margin-top: 14px }
+.total { padding: 16px 0; font-weight: 600 }
+.total strong { font-size: 21px }
+.ticket { font-size: 14px; margin-top: 16px; color:#145f47; background:#ecf7f2; padding:12px; border-radius:8px; flex-wrap: wrap; overflow-wrap:anywhere }
+.passengerName { font-size:14px; font-weight:600; display:grid; gap:6px; margin:12px 0 }
+.passengerName input { padding:12px 14px; border-radius:8px; border:1px solid #b8c5d7; font: inherit; font-weight:400 }
+.holdInfo { color:#995915; font-size:14px }
+.release { display:block; margin: 10px auto 0; padding: 6px 10px; color: var(--muted); font-size:14px }
+.note { font-size:13px }
+@media print {
+  header, .layout, footer, dialog button, dialog::backdrop { display:none }
+  dialog[open] { position: static; width: 100%; max-width: none; max-height: none; border: none; box-shadow: none }
+  body { background: white }
+}
 .leg { padding: 12px 0; border-bottom: 1px solid var(--line) }
 [role=alert] { padding: 12px; color: #922c24; background: #fbe5e1; margin: 12px 0; border-radius: 8px }
 @keyframes appear { from { opacity: 0; transform: translateY(10px) } }
@@ -112,18 +147,25 @@ dialog .primary { width: 100%; margin-top: 20px }
   main { padding: 12px 0 }
   .logo { font-size: 20px }
   .route { display: block; text-align: left }
-  .route small { font-size: 12px }
-  .stops { gap: 5px; font-size: clamp(12px, 3.6vw, 14px) }
-  .stops select { min-width: 0; padding: 5px 3px }
-  .modes { justify-content: space-between }
+  .stops { gap: 5px; font-size: clamp(12px, 3.6vw, 14px); display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) }
+  .stops select { min-width: 0; padding: 19px 27px 7px 8px }
+  .stop span { left: 9px }
+  .stop svg { right: 8px; width: 15px }
   .caption { flex-wrap: wrap }
-  .modes { gap: 6px; padding: 0 12px }
+  .modes { justify-content: space-between; gap: 4px; padding: 0 9px; flex-wrap: wrap }
   .modes button, .caption, .caption small { font-size: 12px }
+  .modes button { font-size: clamp(10px, 3vw, 12px) }
   .caption { padding: 10px 12px }
   .tag, .hint { font-size: 12px; padding: 8px 10px }
   .tag { top: 10px; left: 10px }
   .hint { bottom: 10px; right: 10px }
-  .summary { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 0 }
+  .lighting { top: 10px; left: 10px; right: auto; font-size: 11px }
+  .walk { right: 10px }
+  .drive { left: 10px; bottom: 10px; font-size: 12px }
+  .scene .tag { top: 58px }
+  .lighting button { padding: 9px 11px }
+  .passenger { font-size: 12px }
+  .summary { display: flex; flex-wrap: wrap; width: 100%; align-items: center; justify-content: space-between; padding: 0 }
   .summary h2 { font-size: 16px }
   .journey { width: 100%; align-items: stretch }
   .journey button { flex: 1; font-size: 14px; align-items: start }
@@ -131,6 +173,11 @@ dialog .primary { width: 100%; margin-top: 20px }
   .dot { margin-top: 4px }
   .checkout { width: 100%; font-size: 13px; justify-content: space-between }
   .primary { flex: 1; padding: 13px 10px }
+}
+@media (max-width: 370px) {
+  .passenger { font-size: 11px; gap: 5px }
+  .hint { display: none }
+  .modes button { font-size: 10px }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important }
