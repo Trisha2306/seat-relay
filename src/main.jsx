@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, BusFront, Check, ChevronDown, Clock3, Eye, Grid2X2, Move, RotateCcw, Sun, Sunset, Moon, Play, Pause, ArrowUp, ArrowDown, Lightbulb } from 'lucide-react'
-import { seats, stops, suggest, routeFor, schedule, fareFor } from '../shared/trip.js'
+import { ArrowRight, BusFront, Check, ChevronDown, Clock3, Eye, Grid2X2, Move, RotateCcw, ArrowUp, ArrowDown, Lightbulb } from 'lucide-react'
+import { seats, stops, suggest, routeFor, schedule, fareFor, layout } from '../shared/trip.js'
 import { demo, request, reset } from './service.js'
 import { Booking } from './Booking.jsx'
 import './style.css'
@@ -69,8 +69,6 @@ function App() {
   const [plan, setPlan] = useState([14, 12])
   const [leg, setLeg] = useState(0)
   const [mode, setMode] = useState('view')
-  const [time, setTime] = useState('Day')
-  const [moving, setMoving] = useState(false)
   const [walk, setWalk] = useState(null)
   const [reading, setReading] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -170,7 +168,7 @@ function App() {
     setExpanded(false)
   }
   const preview = walk || mode === 'aisle' ? 'Center aisle' :
-    mode === 'front' ? 'Front of coach' : 'Seat ' + seat.id + ' · ' + seat.position
+    mode === 'dashboard' ? 'Driver dashboard' : mode === 'front' ? 'Front of coach' : 'Seat ' + seat.id + ' · ' + seat.position
   return <>
     <header><div className="bar">
       <div className="logo"><BusFront size={26} /> Seat Relay</div>
@@ -189,35 +187,26 @@ function App() {
           <div className="scene">
             <Suspense fallback={<p className="tag">Opening cabin…</p>}>
               <Cabin selected={seat.id} choose={choose} mode={mode} route={route}
-                time={time} free={trip?.free[leg] ?? []} moving={moving && !review} walk={walk} reading={reading} />
+                leg={leg} free={trip?.free[leg] ?? []} walk={walk} reading={reading} />
             </Suspense>
             <div className="tag"><Eye size={16} /> {preview}</div>
-            <div className="lighting" aria-label="Lighting">
-              {Object.entries({ Day: Sun, Evening: Sunset, Night: Moon }).map(([label, Icon]) =>
-                <button key={label} aria-pressed={time === label} onClick={() => setTime(label)}>
-                  <Icon size={15} />{label}
-                </button>)}
-            </div>
-            <div className="walk">
+            {mode !== 'dashboard' && <div className="walk">
               <button aria-label="Reading light" title="Reading light" aria-pressed={reading}
                 onClick={() => setReading(!reading)}><Lightbulb size={18} /></button>
               <button aria-label="Walk toward front" title="Walk toward front"
                 onClick={() => setWalk({ direction: -1 })}><ArrowUp size={18} /></button>
               <button aria-label="Walk toward rear" title="Walk toward rear"
                 onClick={() => setWalk({ direction: 1 })}><ArrowDown size={18} /></button>
-            </div>
-            <button className="drive" onClick={() => setMoving(!moving)}>
-              {moving ? <Pause size={15} /> : <Play size={15} />}{moving ? 'Pause ride' : 'Start ride'}
-            </button>
+            </div>}
             <span className="hint"><Move size={15} /> Drag to look around</span>
           </div>
           <div className="modes">
-            {Object.entries({ view: 'Seat view', details: 'Seat details', window: 'Window', aisle: 'Cabin overview', front: 'Front view' }).map(([key, title]) =>
+            {Object.entries({ view: 'Seat view', details: 'Seat details', window: 'Window', aisle: 'Cabin overview', front: 'Front view', dashboard: 'Dashboard' }).map(([key, title]) =>
               <button key={key} aria-pressed={!walk && mode === key} onClick={() => changeView(key)}>{title}</button>)}
           </div>
           <div className="caption">
-            <span>{mode === 'front' || walk || mode === 'aisle' ? route.origin + ' to ' + route.destination : 'Row ' + (seat.row + 1) + ' · ' + seat.side + ' side · ' + seat.position}</span>
-            <small>49 cm aisle · 94 cm row spacing</small>
+            <span>{mode === 'front' || mode === 'dashboard' || walk || mode === 'aisle' ? route.origin + ' to ' + route.destination : 'Row ' + (seat.row + 1) + ' · ' + seat.side + ' side · ' + seat.position}</span>
+            <small>{Math.round(layout.aisle*100)} cm aisle · {Math.round(layout.pitch*100)} cm row spacing</small>
           </div>
         </section>
         {trip && <SeatMap free={trip.free} plan={plan} leg={leg} choose={choose}

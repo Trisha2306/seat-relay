@@ -18,6 +18,8 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port)
   const button = name => page.getByRole('button', { name })
   await page.locator('canvas').waitFor()
+  await button('Dashboard').click()
+  assert.equal(await button(/Start ride|Pause ride|Day|Evening|Night/).count(), 0)
   await button(/Seat map/).click()
   assert.equal(await page.locator('.seat').count(), 50)
   await button('Seat 8, Aisle').click()

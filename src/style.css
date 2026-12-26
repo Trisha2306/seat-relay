@@ -43,16 +43,13 @@ canvas:active { cursor: grabbing }
 .fallback p, .tag, .hint { background: #0c1a30d9; color: white; padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 550 }
 .tag, .hint { position: absolute; top: 18px; left: 18px; pointer-events: none }
 .hint { top: auto; bottom: 16px; left: auto; right: 16px; font-weight: 450 }
-.lighting,.drive,.walk { position: absolute; display:flex; color:white; background:#0b182ce0; border-radius:10px; padding:4px; gap:2px; font-size:13px }
-.lighting { top:18px; right:18px }
-.lighting button,.walk button,.drive { display:flex; gap:6px; align-items:center; padding:8px 11px; border-radius:7px }
-.lighting button[aria-pressed=true] { background:#fff; color:#213041 }
+.walk { position: absolute; display:flex; color:white; background:#0b182ce0; border-radius:10px; padding:4px; gap:2px; font-size:13px }
+.walk button { display:flex; gap:6px; align-items:center; padding:8px 11px; border-radius:7px }
 .walk { right:18px; top:50%; transform:translateY(-50%); flex-direction:column }
 .walk button { padding:11px }
 .walk button[aria-pressed=true] { color:#172538; background:#ffdc84 }
-.walk button:hover,.drive:hover { background:#263c56 }
-.drive { left:18px; bottom:16px; padding:10px 14px }
-.modes { gap: 25px; padding: 0 22px; border-bottom: 1px solid var(--line) }
+.walk button:hover { background:#263c56 }
+.modes { gap: 18px; padding: 0 22px; border-bottom: 1px solid var(--line) }
 .modes button { font-size: 14px; font-weight: 600; color: var(--muted); padding: 15px 0 12px; border-bottom: 3px solid transparent }
 .modes button[aria-pressed=true] { color: var(--blue); border-color: var(--blue) }
 .caption { padding: 15px 22px; justify-content: space-between; font-size: 14px }
@@ -120,6 +117,7 @@ dialog .mapTitle button { display:flex; padding:6px }
 [role=alert] { padding: 12px; color: #922c24; background: #fbe5e1; margin: 12px 0; border-radius: 8px }
 @keyframes appear { from { opacity: 0; transform: translateY(10px) } }
 @media (max-width: 1120px) {
+  .modes { gap: 13px; padding: 0 12px }
   .layout { grid-template-columns: minmax(0, 1fr) 290px; gap: 14px }
   aside { padding: 16px }
   footer { gap: 12px }
@@ -152,18 +150,15 @@ dialog .mapTitle button { display:flex; padding:6px }
   .stop span { left: 9px }
   .stop svg { right: 8px; width: 15px }
   .caption { flex-wrap: wrap }
-  .modes { justify-content: space-between; gap: 4px; padding: 0 9px; flex-wrap: wrap }
+  .modes { display: grid; grid-template-columns: repeat(3,1fr); gap: 0; padding: 0 6px }
+  .modes button { padding: 11px 0 9px }
   .modes button, .caption, .caption small { font-size: 12px }
-  .modes button { font-size: clamp(10px, 3vw, 12px) }
+  .modes button { font-size: 12px }
   .caption { padding: 10px 12px }
   .tag, .hint { font-size: 12px; padding: 8px 10px }
   .tag { top: 10px; left: 10px }
   .hint { bottom: 10px; right: 10px }
-  .lighting { top: 10px; left: 10px; right: auto; font-size: 11px }
   .walk { right: 10px }
-  .drive { left: 10px; bottom: 10px; font-size: 12px }
-  .scene .tag { top: 58px }
-  .lighting button { padding: 9px 11px }
   .passenger { font-size: 12px }
   .summary { display: flex; flex-wrap: wrap; width: 100%; align-items: center; justify-content: space-between; padding: 0 }
   .summary h2 { font-size: 16px }
@@ -177,7 +172,7 @@ dialog .mapTitle button { display:flex; padding:6px }
 @media (max-width: 370px) {
   .passenger { font-size: 11px; gap: 5px }
   .hint { display: none }
-  .modes button { font-size: 10px }
+  .modes button { font-size: 11px }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important }

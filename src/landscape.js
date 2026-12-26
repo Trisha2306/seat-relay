@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 export const daylight = {
+  Morning: { sky: 0x6bade1, haze: 0xf1c4a1, sun: 0xffca8a, position: [-.82, .22, -.5], ambient: 1.46, direct: 2.7, exposure: 1.06 },
   Day: { sky: 0x4d98dc, haze: 0xb4d3e3, sun: 0xfff1d8, position: [-.72, .55, -.42], ambient: 1.64, direct: 3.2, exposure: 1.04 },
   Evening: { sky: 0x596c9d, haze: 0xf7a473, sun: 0xffa65c, position: [-.77, .12, -.65], ambient: 1.15, direct: 2.55, exposure: 1.1 },
   Night: { sky: 0x071638, haze: 0x203a60, sun: 0xc1d6f7, position: [.74, .45, -.48], ambient: .38, direct: .29, exposure: 1 }
@@ -250,8 +251,8 @@ export function landscape(scene) {
   }
   let distance = 0
   return {
-    advance(seconds) {
-      distance = (distance + seconds*40/3.6) % span
+    advance(seconds, speed) {
+      distance = (distance + seconds*speed/3.6) % span
       road.position.z = distance
     },
     light(time) {

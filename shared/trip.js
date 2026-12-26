@@ -15,14 +15,26 @@ export function passengerName(value) {
   return /^[\p{L}\p{M} .’'-]+$/u.test(name) && name.match(/\p{L}/gu)?.length >= 2 ? name : null
 }
 
+export const layout = {
+  pitch: 1.04, aisle: .57, armOffset: .22, firstRow: -6.17, end: 7.35, cockpitOffset: -.6
+}
+
+export function lightingFor(time) {
+  const [hour, minute] = time.split(':').map(Number)
+  const value = hour * 60 + minute
+  if (value < 330 || value >= 1140) return 'Night'
+  if (value < 480) return 'Morning'
+  return value < 1020 ? 'Day' : 'Evening'
+}
+
 export const holdMs = 120000
 export const seats = Array.from({ length: 50 }, (_, index) => {
   const row = Math.floor((index + 2) / 4)
   const column = (index + 2) % 4
   return {
     id: index + 1, row, column,
-    x: [-0.965, -0.49, 0.49, 0.965][column],
-    z: -5.57 + row * 0.94,
+    x: [-1.015, -.53, .53, 1.015][column],
+    z: layout.firstRow + row * layout.pitch,
     side: column < 2 ? 'Left' : 'Right',
     position: column === 0 || column === 3 ? 'Window' : 'Aisle'
   }

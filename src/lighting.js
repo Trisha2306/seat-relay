@@ -76,10 +76,10 @@ const grade = `
       vec3 p = eye + stepRay * (float(i)+.5);
       float travel = (p.x+1.2)/max(.1,-lightDirection.x);
       vec3 entry = p + lightDirection*travel;
-      float gap = abs(mod(entry.z+6.38+.94,1.88)-.94);
+      float gap = abs(mod(entry.z+7.02+1.04,2.08)-1.04);
       float aperture = smoothstep(.1,.27,gap) * smoothstep(.79,.97,entry.y)
         * (1.-smoothstep(1.63,1.79,entry.y));
-      float inside = step(abs(p.x),1.2)*step(abs(p.z),6.75)*step(.05,p.y)*step(p.y,2.);
+      float inside = step(abs(p.x),1.2)*step(abs(p.z),7.35)*step(.05,p.y)*step(p.y,2.);
       density += aperture * inside * smoothstep(.8,1.4,p.y);
     }
     return density * distance / 12.;
@@ -155,7 +155,7 @@ export function optics(renderer, scene, camera) {
       final.uniforms.lightDirection.value.fromArray(preset.position).normalize()
       final.uniforms.lightColor.value.set(preset.sun)
       final.uniforms.exposure.value = preset.exposure
-      final.uniforms.scattering.value = time === 'Night' ? 0 : time === 'Evening' ? .052 : .026
+      final.uniforms.scattering.value = time === 'Night' ? 0 : time === 'Evening' || time === 'Morning' ? .052 : .026
     },
     draw() {
       renderer.setRenderTarget(frame)

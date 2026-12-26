@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { MongoClient } from 'mongodb'
-import { seats, initialTrip, holdMs, change, inventory, suggest, routeFor, fareFor } from '../shared/trip.js'
+import { seats, initialTrip, holdMs, change, inventory, suggest, routeFor, fareFor, lightingFor, schedule, layout } from '../shared/trip.js'
 import { createApp } from '../server/app.js'
 import { openTrip } from '../server/store.js'
 
@@ -15,6 +15,20 @@ test('50 unique positions, with two front seats and twelve full rows', () => {
   assert.equal(seats.filter(s => s.row === 0).length, 2)
   assert.equal(seats[13].position, 'Window')
   assert.equal(seats[11].position, 'Aisle')
+})
+
+test('lighting follows the scheduled departure and changes at time boundaries', () => {
+  assert.equal(lightingFor(schedule[0].time), 'Morning')
+  assert.equal(lightingFor(schedule[1].time), 'Day')
+  assert.equal(lightingFor('17:00'), 'Evening')
+  assert.equal(lightingFor('19:00'), 'Night')
+  assert.equal(lightingFor('05:29'), 'Night')
+})
+
+test('the aisle and row spacing match the seat positions', () => {
+  assert.equal(Math.round((seats[0].x-seats[3].x-2*layout.armOffset-.047)*100), 57)
+  assert.equal(Math.round((seats[4].z-seats[0].z)*100), 104)
+  assert.ok(seats.at(-1).z + .38 < layout.end)
 })
 
 test('prefer a through seat, otherwise the shortest walk. Empty legs return null', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { buildCoach } from './coach.js'
-import { seats } from '../shared/trip.js'
+import { seats, layout, schedule, lightingFor } from '../shared/trip.js'
 import { optics } from './lighting.js'
 
 function createCabin(canvas, choose) {
@@ -13,21 +13,37 @@ function createCabin(canvas, choose) {
   const effects = optics(renderer, scene, camera)
   const ray = new THREE.Raycaster()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let frame, animation, pointer, disposed = false, front = false, moving = false
+  let frame, animation, pointer, disposed = false, mode = 'view'
+  let lastMinute = -1
+  let startMinute = 0
+  let endMinute = 0
+  let elapsed = 0
+  const speed = 40
   let lastFrame = 0
   let available = []
   const view = new THREE.Vector3()
   function draw() {
     if (disposed) return
-    if (moving && !animation && lastFrame && performance.now()-lastFrame < 32) {
+    const now = performance.now()
+    if (!animation && lastFrame && now-lastFrame < 32) {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(draw)
       return
     }
-    if (moving && !document.hidden) {
-      const now = performance.now()
-      if (lastFrame) coach.advance(Math.min(.08, (now - lastFrame) / 1000))
-      lastFrame = now
+    if (lastFrame) {
+      const delta = Math.min(.1, (now - lastFrame) / 1000)
+      coach.advance(delta, speed)
+      elapsed += delta
+    }
+    lastFrame = now
+    const minute = Math.min(endMinute, startMinute + Math.floor(elapsed / 60))
+    if (minute !== lastMinute) {
+      const time = [Math.floor(minute/60), minute%60].map(n => String(n).padStart(2,'0')).join(':')
+      const light = lightingFor(time)
+      coach.light(light)
+      effects.light(light)
+      coach.panel.update(speed, time)
+      lastMinute = minute
     }
     if (animation) {
       const { start, from, to, yaw, pitch, heading, angle } = animation
@@ -45,18 +61,18 @@ function createCabin(canvas, choose) {
       if (t === 1) animation = null
     }
     camera.getWorldDirection(view)
-    coach.mirror.visible = view.z < -.35 && camera.position.z < -2.4
+    coach.mirror.visible = mode !== 'dashboard' && view.z < -.35 && camera.position.z < -2.4
     effects.draw()
-    if (moving || animation) {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(draw)
-    }
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(draw)
   }
   const coach = buildCoach(scene, () => { if (!animation) draw() })
-  coach.light('Day')
-  const { marker, hitboxes, setRoute } = coach
+  const { marker, hitboxes } = coach
   function updateLens() {
-    camera.fov = front ? (camera.aspect < 1 ? 72 : 58) : camera.aspect < 1 ? 87 : 75
+    camera.fov = mode === 'dashboard' ? (camera.aspect < 1 ? 83 : 48) :
+      mode === 'front' ? (camera.aspect < 1 ? 72 : 58) : camera.aspect < 1 ? 85 : 72
+    // The instrument close-up looks through the space between the wheel and fascia.
+    camera.near = mode === 'dashboard' ? .31 : .035
     camera.updateProjectionMatrix()
   }
   function resize() {
@@ -70,24 +86,28 @@ function createCabin(canvas, choose) {
   }
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
-  function move(seat, mode) {
+  function move(seat, nextMode) {
     cancelAnimationFrame(frame)
-    front = mode === 'front'
+    mode = nextMode
+    const front = mode === 'front'
     const overview = mode === 'aisle'
     const windowView = mode === 'window'
     updateLens()
     const inspect = mode === 'details'
-    const to = windowView ? new THREE.Vector3(Math.sign(seat.x)*.83, 1.26, seat.z-.17) :
-      front ? new THREE.Vector3(-.04, 1.53, -5.92) :
-      overview ? new THREE.Vector3(0, 1.65, 6.39) :
-      new THREE.Vector3(inspect ? Math.sign(seat.x) * .12 : seat.x, inspect ? 1.36 : 1.21,
-        seat.z + (inspect ? -.36 : .014))
-    const heading = windowView ? -Math.sign(seat.x)*1.39 : front ? -.11 : overview ? 0 : inspect ? -Math.sign(seat.x) * 2.12 :
+    const to = mode === 'dashboard' ? new THREE.Vector3(.71, 1.115, -7.47 + layout.cockpitOffset) :
+      windowView ? new THREE.Vector3(Math.sign(seat.x)*.83, 1.26, seat.z-.17) :
+      front ? new THREE.Vector3(-.04, 1.53, -5.92 + layout.cockpitOffset) :
+      overview ? new THREE.Vector3(0, 1.64, layout.end-.29) :
+      new THREE.Vector3(inspect ? Math.sign(seat.x) * .12 : seat.x, inspect ? 1.33 : 1.21,
+        seat.z + (inspect ? -.42 : -.03))
+    const heading = mode === 'dashboard' || overview ? 0 :
+      windowView ? -Math.sign(seat.x)*1.39 : front ? -.11 : inspect ? -Math.sign(seat.x) * 2.12 :
       -Math.sign(seat.x) * (seat.position === 'Window' ? .83 : .42)
-    const angle = windowView ? .12 : front ? (camera.aspect < 1 ? .04 : -.08) : overview ? -.18 : inspect ? -.57 : -.07
+    const angle = mode === 'dashboard' ? -.30 : windowView ? .12 :
+      front ? (camera.aspect < 1 ? .04 : -.08) : overview ? -.18 : inspect ? -.57 : -.07
     marker.position.set(seat.x, .52, seat.z)
     marker.visible = overview
-    if (reduced.matches || camera.position.y === 0 || mode === 'window') {
+    if (reduced.matches || camera.position.y === 0 || mode === 'window' || mode === 'dashboard' || mode === 'front') {
       animation = null
       camera.position.copy(to)
       camera.rotation.set(angle, heading, 0)
@@ -99,7 +119,6 @@ function createCabin(canvas, choose) {
   }
   function down(event) {
     if (!event.isPrimary) return
-    cancelAnimationFrame(frame)
     animation = null
     pointer = { x: event.clientX, y: event.clientY, yaw: camera.rotation.y, pitch: camera.rotation.x }
     canvas.setPointerCapture(event.pointerId)
@@ -132,21 +151,21 @@ function createCabin(canvas, choose) {
       if (id) choose(id)
     }
     pointer = null
-    if (moving) draw()
+    draw()
   }
   const events = { pointerdown: down, pointermove: drag, pointerup: up, pointercancel: up }
   for (const [key, action] of Object.entries(events)) canvas.addEventListener(key, action)
   return {
-    move, setRoute,
-    light(time) {
-      lastFrame = 0
-      coach.light(time)
-      effects.light(time)
-      draw()
-    },
-    travel(active) {
-      moving = active
-      coach.setSpeed(active)
+    move, setRoute: coach.panel.route,
+    startLeg(leg) {
+      const toMinutes = ({ time }) => {
+        const [hour, minute] = time.split(':').map(Number)
+        return 60 * hour + minute
+      }
+      startMinute = toMinutes(schedule[leg])
+      endMinute = toMinutes(schedule[leg+1])
+      elapsed = 0
+      lastMinute = -1
       lastFrame = 0
       draw()
     },
@@ -162,7 +181,10 @@ function createCabin(canvas, choose) {
     walk(direction) {
       animation = null
       marker.visible = false
-      camera.position.set(0, 1.54, THREE.MathUtils.clamp(camera.position.z + direction*.94, -6.25, 6.32))
+      mode = 'aisle'
+      updateLens()
+      camera.position.set(0, 1.54, THREE.MathUtils.clamp(camera.position.z + direction*layout.pitch,
+        layout.firstRow-.48, layout.end-.29))
       camera.rotation.set(-.13, 0, 0)
       draw()
     },
@@ -190,7 +212,7 @@ function createCabin(canvas, choose) {
   }
 }
 
-export default function Cabin({ selected, choose, mode, route, time, moving, free, walk, reading }) {
+export default function Cabin({ selected, choose, mode, route, leg, free, walk, reading }) {
   const canvas = useRef(null)
   const player = useRef(null)
   const latest = useRef(choose)
@@ -207,9 +229,8 @@ export default function Cabin({ selected, choose, mode, route, time, moving, fre
   useEffect(() => {
     player.current?.setRoute(route.origin, route.destination)
   }, [route.origin, route.destination])
+  useEffect(() => { player.current?.startLeg(leg) }, [leg])
   useEffect(() => { if (!walk) player.current?.move(seats[selected - 1], mode) }, [selected, mode, walk])
-  useEffect(() => { player.current?.light(time) }, [time])
-  useEffect(() => { player.current?.travel(moving) }, [moving])
   useEffect(() => { player.current?.readingLight(selected, reading) }, [selected, reading])
   useEffect(() => { player.current?.availability(selected, free) }, [selected, free])
   useEffect(() => { if (walk) player.current?.walk(walk.direction) }, [walk])
