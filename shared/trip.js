@@ -1,13 +1,5 @@
 export const stops = ['Visakhapatnam', 'Tuni', 'Rajahmundry']
-export const schedule = [
-  { time: '06:40', point: 'Visakhapatnam RTC Complex', fare: 220 },
-  { time: '09:10', point: 'Tuni bus station', fare: 190 },
-  { time: '11:25', point: 'Rajahmundry bus station' }
-]
-
-export function fareFor(plan) {
-  return plan.reduce((total, id, leg) => id === null ? total : total + schedule[leg].fare, 0)
-}
+export const points = ['Visakhapatnam RTC Complex', 'Tuni bus station', 'Rajahmundry bus station']
 
 export function passengerName(value) {
   if (typeof value !== 'string' || value.length > 60) return null
@@ -47,15 +39,19 @@ export function initialTrip() {
 }
 
 export function inventory(trip, now) {
-  const used = trip.reservations.filter(r => r.confirmed || r.expires > now)
-  return trip.free.map((pool, leg) => pool.filter(id => !used.some(r => r.plan[leg] === id)))
+  const occupied = [new Set(), new Set()]
+  for (const r of trip.reservations) {
+    if (r.cancelled || (!r.confirmed && r.expires <= now)) continue
+    for (const plan of r.plans) plan.forEach((id, leg) => occupied[leg].add(id))
+  }
+  return trip.free.map((pool, leg) => pool.filter(id => !occupied[leg].has(id)))
 }
 
 // A null entry means the passenger is off the bus on that leg.
-export function routeFor(plan) {
+export function routeFor(plan, cities = stops) {
   const from = plan[0] === null ? 1 : 0
   const to = plan[1] === null ? 1 : 2
-  return { from, to, origin: stops[from], destination: stops[to] }
+  return { from, to, origin: cities[from], destination: cities[to] }
 }
 
 export function suggest(free, from = 0, to = 2) {
@@ -89,40 +85,75 @@ export class BookingError extends Error {
   }
 }
 
-export function change(trip, action, now) {
-  const { type, token, plan, consent } = action ?? {}
-  if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/i.test(token)) {
-    throw new BookingError('Invalid booking reference.', 400)
+function validatePlans(plans, consent) {
+  if (!Array.isArray(plans) || !plans.length || plans.length > 4) {
+    throw new BookingError('Choose seats for 1 to 4 passengers.', 400)
   }
-  const reservations = trip.reservations.filter(r => r.confirmed || r.expires > now)
-  const existing = reservations.find(r => r.token === token)
-  if (type === 'hold') {
+  const used = [new Set(), new Set()]
+  for (const plan of plans) {
     if (!Array.isArray(plan) || plan.length !== 2 || plan.every(id => id === null) ||
-      !plan.every(id => id === null || (Number.isInteger(id) && seats[id - 1]))) {
+        !plan.every((id, i) => (id === null) === (plans[0][i] === null) &&
+          (id === null || (Number.isInteger(id) && seats[id - 1])))) {
       throw new BookingError('Choose one seat for each stretch you travel.', 400)
     }
     if (!plan.includes(null) && plan[0] !== plan[1] && consent !== true) {
       throw new BookingError('Confirm the change at Tuni first.', 400)
     }
+    plan.forEach((id, i) => {
+      if (id === null) return
+      if (used[i].has(id)) throw new BookingError('Choose a different seat for each passenger.', 400)
+      used[i].add(id)
+    })
+  }
+}
+
+export function validToken(token) {
+  return typeof token === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)
+}
+
+export function change(trip, action, now, service) {
+  const { type, token, consent } = action ?? {}
+  if (!validToken(token)) {
+    throw new BookingError('Invalid booking reference.', 400)
+  }
+  const reservations = trip.reservations.filter(r => r.confirmed || r.expires > now)
+  const existing = reservations.find(r => r.token === token)
+  if (type === 'hold') {
+    const { plans } = action
+    validatePlans(plans, consent)
     if (existing) {
-      if (existing.plan.every((id, i) => id === plan[i])) return trip
+      if (!existing.cancelled && existing.plans.length === plans.length &&
+          existing.plans.every((plan, i) => plan.every((id, leg) => plans[i][leg] === id))) return trip
       throw new BookingError('This reference is already in use.')
     }
     const free = inventory(trip, now)
-    if (!plan.every((id, i) => id === null || free[i].includes(id))) {
+    if (!plans.every(plan => plan.every((id, i) => id === null || free[i].includes(id)))) {
       throw new BookingError('A seat was taken. Choose a new journey.')
     }
-    reservations.push({ token, plan, expires: now + holdMs, confirmed: false })
+    const departure = service.schedule[routeFor(plans[0]).from].at
+    if (departure <= now) throw new BookingError('This bus has departed. Search again.')
+    reservations.push({ token, plans, expires: Math.min(now + holdMs, departure), confirmed: false })
   } else if (type === 'confirm') {
     if (!existing) throw new BookingError('Your hold expired. Choose again.')
+    if (existing.cancelled) throw new BookingError('This booking is cancelled.')
     if (existing.confirmed) return trip
-    const passenger = passengerName(action.passenger)
-    if (action.passenger !== undefined && !passenger) {
-      throw new BookingError('Enter a valid passenger name.', 400)
+    const { names, mobile } = action
+    if (!Array.isArray(names) || names.length !== existing.plans.length || !names.every(passengerName)) {
+      throw new BookingError('Enter a valid passenger name for each seat.', 400)
+    }
+    if (typeof mobile !== 'string' || !/^[6-9]\d{9}$/.test(mobile)) {
+      throw new BookingError('Enter a valid 10-digit Indian mobile number.', 400)
     }
     reservations[reservations.indexOf(existing)] = {
-      ...existing, confirmed: true, ...(passenger && { passenger })
+      ...existing, confirmed: true, names: names.map(passengerName), mobile, bookedAt: now
     }
+  } else if (type === 'cancel') {
+    if (!existing?.confirmed) throw new BookingError('Booking not found.', 404)
+    if (existing.cancelled) return trip
+    if (now >= service.schedule[routeFor(existing.plans[0]).from].at) {
+      throw new BookingError('Cancellation closes at departure.')
+    }
+    reservations[reservations.indexOf(existing)] = { ...existing, cancelled: now }
   } else if (type === 'release') {
     if (existing?.confirmed) throw new BookingError('This journey is already confirmed.')
     if (!existing) return trip

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { buildCoach } from './coach.js'
-import { seats, layout, schedule, lightingFor } from '../shared/trip.js'
+import { seats, layout, lightingFor } from '../shared/trip.js'
 import { optics } from './lighting.js'
 
 function createCabin(canvas, choose) {
@@ -147,13 +147,13 @@ function createCabin(canvas, choose) {
   for (const [key, action] of Object.entries(events)) canvas.addEventListener(key, action)
   return {
     move, setRoute: coach.panel.route,
-    startLeg(leg) {
+    startLeg(leg, timetable) {
       const toMinutes = ({ time }) => {
         const [hour, minute] = time.split(':').map(Number)
         return 60 * hour + minute
       }
-      startMinute = toMinutes(schedule[leg])
-      endMinute = toMinutes(schedule[leg+1])
+      startMinute = toMinutes(timetable[leg])
+      endMinute = toMinutes(timetable[leg+1])
       elapsed = 0
       lastMinute = -1
       lastFrame = 0
@@ -204,7 +204,7 @@ function createCabin(canvas, choose) {
   }
 }
 
-export default function Cabin({ selected, choose, mode, route, leg, free, walk, reading }) {
+export default function Cabin({ selected, choose, mode, route, leg, free, walk, reading, timetable }) {
   const canvas = useRef(null)
   const player = useRef(null)
   const latest = useRef(choose)
@@ -219,9 +219,9 @@ export default function Cabin({ selected, choose, mode, route, leg, free, walk, 
     return () => player.current.dispose()
   }, [])
   useEffect(() => {
-    player.current?.setRoute(route.origin, route.destination)
-  }, [route.origin, route.destination])
-  useEffect(() => { player.current?.startLeg(leg) }, [leg])
+    player.current?.setRoute(route.origin, route.destination, timetable[route.to].time)
+  }, [route.origin, route.destination, route.to, timetable])
+  useEffect(() => { player.current?.startLeg(leg, timetable) }, [leg, timetable])
   useEffect(() => { if (!walk) player.current?.move(seats[selected - 1], mode) }, [selected, mode, walk])
   useEffect(() => { player.current?.readingLight(selected, reading) }, [selected, reading])
   useEffect(() => { player.current?.availability(selected, free) }, [selected, free])

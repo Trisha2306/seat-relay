@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { schedule, stops } from '../shared/trip.js'
 
 function display(parent, width, height, x, y, z, pixels) {
   const canvas = document.createElement('canvas')
@@ -65,7 +64,7 @@ export function dashboard(parent) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
   }
-  function route(origin, destination) {
+  function route(origin, destination, arrival) {
     sign.fillStyle = '#101722'
     sign.fillRect(0, 0, 1024, 96)
     sign.fillStyle = '#ffc267'
@@ -81,7 +80,7 @@ export function dashboard(parent) {
     nav.fillText(destination, 256, 152, 475)
     nav.fillStyle = '#b6cee6'
     nav.font = '32px system-ui'
-    nav.fillText('Arrival  ' + schedule[stops.indexOf(destination)].time, 256, 224)
+    nav.fillText('Arrival  ' + arrival, 256, 224)
     signMap.needsUpdate = navMap.needsUpdate = true
   }
   function update(speed, time) {

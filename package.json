@@ -10,7 +10,7 @@
     "start": "node server/start.js",
     "build": "vite build",
     "build:demo": "vite build --mode demo --base ./ --outDir docs --emptyOutDir",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "test:browser": "node browser-smoke.mjs"
   },
   "dependencies": {

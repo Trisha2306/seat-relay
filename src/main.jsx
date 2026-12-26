@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, BusFront, Check, ChevronDown, Clock3, Eye, Grid2X2, Move, RotateCcw, ArrowUp, ArrowDown, Lightbulb } from 'lucide-react'
-import { seats, stops, suggest, routeFor, schedule, fareFor, layout } from '../shared/trip.js'
-import { demo, request, reset } from './service.js'
-import { Booking } from './Booking.jsx'
+import { ArrowRight, BusFront, ChevronDown, Clock3, Eye, Grid2X2, Move, Ticket, ArrowUp, ArrowDown, Lightbulb } from 'lucide-react'
+import { seats, stops, routeFor, layout } from '../shared/trip.js'
+import { calendar, request, remember } from './service.js'
+import { groupPlan, dateLabel, price, travelDate } from '../shared/services.js'
+import { SearchPage } from './Search.jsx'
+import { Booking, Tickets } from './Booking.jsx'
 import './style.css'
 
 const Cabin = lazy(() => import('./Cabin.jsx'))
@@ -35,39 +37,24 @@ function SeatMap({ free, plan, leg, choose, locked, expanded, toggle }) {
   </aside>
 }
 
-function RoutePicker({ route, locked, change }) {
-  const { from, to } = route
-  return <div className="route">
-    <div className="stops">
-      <label className="stop"><span>From</span>
-        <select aria-label="Boarding stop" value={from} disabled={locked}
-          onChange={e => change(Number(e.target.value), to)}>
-          {stops.slice(0, -1).map((stop, index) => <option key={stop} value={index}>{stop}</option>)}
-        </select><ChevronDown size={17} /></label>
-      <ArrowRight size={16} />
-      <label className="stop"><span>To</span>
-        <select aria-label="Destination" value={to} disabled={locked}
-          onChange={e => change(from, Number(e.target.value))}>
-          {stops.slice(1).map((stop, index) => <option key={stop} value={index + 1}>{stop}</option>)}
-        </select><ChevronDown size={17} /></label>
-    </div>
-  </div>
-}
-
-function Journey({ plan, leg, select }) {
+function Journey({ plan, leg, select, schedule }) {
   return <div className="journey">
     {plan.map((id, index) => id !== null && <button key={index} onClick={() => select(index)}
       aria-pressed={leg === index}>
       <span className="dot" /><span><b>Seat {id}</b>
-        <small>{stops[index]} to {stops[index + 1]}</small></span>
+        <small>{schedule[index].city} to {schedule[index + 1].city}</small></span>
     </button>)}
   </div>
 }
 
-function App() {
+function Coach({ selection, finish, back }) {
+  const { service, token, from, to } = selection
+  const { schedule } = service
+  const [plans, setPlans] = useState(selection.plans)
+  const [passenger, setPassenger] = useState(0)
+  const plan = plans[passenger]
   const [trip, setTrip] = useState()
-  const [plan, setPlan] = useState([14, 12])
-  const [leg, setLeg] = useState(0)
+  const [leg, setLeg] = useState(from)
   const [mode, setMode] = useState('view')
   const [walk, setWalk] = useState(null)
   const [reading, setReading] = useState(false)
@@ -83,7 +70,7 @@ function App() {
   async function refresh() {
     const seq = flight.current
     try {
-      const data = await request()
+      const data = await request(service.id, token)
       if (flight.current !== seq) return
       setTrip(data)
       setClock(data.now)
@@ -92,10 +79,8 @@ function App() {
         setError('Your hold expired. Check availability and choose your seats again.')
       }
       holding.current = Boolean(data.own && !data.own.confirmed)
-      if (data.own) {
-        setPlan(data.own.plan)
-        setLeg(current => data.own.plan[current] === null ? routeFor(data.own.plan).from : current)
-      }
+      if (data.own?.confirmed) return finish(data)
+      if (data.own) setPlans(data.own.plans)
       setError(msg => msg === 'Connection lost. Retrying…' ? '' : msg)
     } catch {
       if (flight.current === seq) setError('Connection lost. Retrying…')
@@ -112,52 +97,48 @@ function App() {
     flight.current++
     setError('')
     try {
-      const data = await request(action)
+      const data = await request(service.id, token, action)
       setTrip(data)
       setClock(data.now)
       holding.current = Boolean(data.own && !data.own.confirmed)
+      if (data.own?.confirmed) return finish(data)
       setReview(action.type !== 'release')
     } catch (e) {
       setError(e.message)
-      setReview(false)
+      if (!own) setReview(false)
       await refresh()
     } finally {
       flight.current++
       setBusy(false)
     }
   }
-  const route = routeFor(plan)
-  const valid = trip && plan.every((id, i) => id === null || trip.free[i].includes(id))
-  const alternative = trip && suggest(trip.free, route.from, route.to)
+  const route = routeFor(plan, schedule.map(stop => stop.city))
+  const free = trip?.free.map((pool, i) => pool.filter(id =>
+    !plans.some((other, j) => j !== passenger && other[i] === id)))
+  const departed = trip && clock >= schedule[from].at
+  const valid = trip && !departed && plans.every(p => p.every((id, i) => id === null || trip.free[i].includes(id)))
+  const alternative = !valid && trip && !departed && groupPlan(trip.free, from, to, plans.length)
   const seat = seats[plan[leg] - 1]
-  function changeRoute(from, to) {
-    // Keep the stop the passenger just picked when the two stops would coincide.
-    if (from === to) {
-      if (from !== route.from) to = from + 1
-      else from = to - 1
-    }
-    const available = suggest(trip.free, from, to)
-    setPlan(plan.map((id, index) => {
-      if (index < from || index >= to) return null
-      if (trip.free[index].includes(id)) return id
-      return available?.[index] ?? trip.free[index][0] ?? seats[0].id
-    }))
-    setLeg(from)
-    changeView('view')
-    setExpanded(false)
-    setError('')
-  }
+  const split = plans.some(p => !p.includes(null) && p[0] !== p[1])
   function changeView(view) {
     setMode(view)
     setWalk(null)
   }
+  function savePlans(next) {
+    setPlans(next)
+    sessionStorage.setItem(activeKey, JSON.stringify({ ...selection, plans: next }))
+  }
   function choose(id) {
-    if (own || busy || !trip) return
-    if (!trip.free[leg].includes(id)) {
-      setError('Seat ' + id + ' is unavailable for this stretch. Choose a green seat number.')
+    if (own || busy || !trip || departed) return
+    if (!free[leg].includes(id)) {
+      setError('Seat ' + id + ' is unavailable for this stretch. Choose an available seat.')
       return
     }
-    setPlan(plan.map((old, i) => i === leg ? id : old))
+    // Keep a through seat together when a passenger changes it on the first stretch.
+    const through = leg === 0 && plan[0] === plan[1] && free[1].includes(id)
+    const next = plans.map((p, index) => index !== passenger ? p :
+      p.map((old, i) => i === leg || through ? id : old))
+    savePlans(next)
     setError('')
     changeView('view')
     setExpanded(false)
@@ -167,27 +148,38 @@ function App() {
     changeView('view')
     setExpanded(false)
   }
+  async function leave() {
+    if (own && !confirm('Release the held seats and return to search?')) return
+    setBusy(true)
+    flight.current++
+    try {
+      if (own) await request(service.id, token, { type: 'release' })
+      back()
+    } catch (e) {
+      setError(e.message)
+      setBusy(false)
+    }
+  }
   const preview = walk || mode === 'aisle' ? 'Center aisle' :
     'Seat ' + seat.id + ' · ' + seat.position
-  return <>
-    <header><div className="bar">
-      <div className="logo"><BusFront size={26} /> Seat Relay</div>
-      <RoutePicker route={route} locked={!trip || Boolean(own || busy)} change={changeRoute} />
-      <div className="passenger">1 passenger · 50 seats
-        {demo && <button aria-label="Restart demonstration" title="Restart demonstration"
-          onClick={() => { if (confirm('Restart this practice trip and clear its reservations?')) {
-            reset()
-            location.reload()
-          } }}><RotateCcw size={16} /></button>}
+  return <main>
+      <div className="coachBar">
+        <button disabled={busy} onClick={leave}>← Search buses</button>
+        <b>{route.origin} → {route.destination}</b>
+        <span>{dateLabel(service.date)} · {service.name} · {service.code}</span>
       </div>
-    </div></header>
-    <main>
+      {plans.length > 1 && <div className="people">
+        {plans.map((p, i) => <button key={i} aria-pressed={passenger === i} onClick={() => {
+          setPassenger(i)
+          select(from)
+        }}>Passenger {i+1} · {p.filter(Boolean).join(' → ')}</button>)}
+      </div>}
       <div className="layout">
         <section className="viewer">
           <div className="scene">
             <Suspense fallback={<p className="tag">Opening cabin…</p>}>
               <Cabin selected={seat.id} choose={choose} mode={mode} route={route}
-                leg={leg} free={trip?.free[leg] ?? []} walk={walk} reading={reading} />
+                leg={leg} timetable={schedule} free={free?.[leg] ?? []} walk={walk} reading={reading} />
             </Suspense>
             <div className="tag"><Eye size={16} /> {preview}</div>
             <div className="walk">
@@ -209,31 +201,84 @@ function App() {
             <small>{Math.round(layout.aisle*100)} cm aisle · {Math.round(layout.pitch*100)} cm row spacing</small>
           </div>
         </section>
-        {trip && <SeatMap free={trip.free} plan={plan} leg={leg} choose={choose}
-          locked={Boolean(own || busy)} expanded={expanded} toggle={() => setExpanded(!expanded)} />}
+        {trip && <SeatMap free={free} plan={plan} leg={leg} choose={choose}
+          locked={Boolean(own || busy || departed)} expanded={expanded} toggle={() => setExpanded(!expanded)} />}
       </div>
       {error && <p role="alert">{error}</p>}
       <footer>
         <div className="summary">
-          <h2>{own?.confirmed ? 'Journey confirmed' : own ? (plan.includes(null) ? 'Seat held' : 'Seats held') : 'Your journey'}</h2>
-          <small>{schedule[route.from].time} – {schedule[route.to].time} · ₹{fareFor(plan)}</small>
-          {!plan.includes(null) && plan[0] !== plan[1] && <small>Change seats at Tuni</small>}
+          <h2>{own ? 'Seats held' : 'Your journey'}</h2>
+          <small>{schedule[route.from].time} – {schedule[route.to].time} · ₹{price(plans, service)} · {plans.length} {plans.length === 1 ? "passenger" : "passengers"}</small>
+          {split && <small>Change seats at Tuni</small>}
         </div>
-        <Journey leg={leg} plan={plan} select={select} />
+        <Journey schedule={schedule} leg={leg} plan={plan} select={select} />
         <div className="checkout">
-          {own?.confirmed ? <button className="primary" onClick={() => setReview(true)}><Check size={17} /> View ticket</button>
+          {departed ? <span>This departure has left. Search for another bus.</span>
             : own ? <>
               <span className="timer"><Clock3 size={16} /> {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</span>
               <button disabled={busy} onClick={() => book({ type: 'release' })}>Release</button>
               <button className="primary" disabled={busy || !remaining} onClick={() => setReview(true)}>Continue booking</button>
             </> : valid ? <button className="primary" onClick={() => setReview(true)}>Review journey <ArrowRight size={18} /></button>
-              : alternative ? <button className="primary" onClick={() => { setPlan(alternative); select(route.from); setError('') }}>Find available seats</button>
+              : alternative ? <button className="primary" onClick={() => { savePlans(alternative); select(route.from); setError('') }}>Find available seats</button>
                 : <span>{trip ? 'No seats left for this journey' : 'Checking availability…'}</span>}
         </div>
       </footer>
-      {review && <Booking plan={plan} own={own} remaining={remaining} close={() => setReview(false)}
+      {review && <Booking plans={plans} service={service} own={own} remaining={remaining} close={() => setReview(false)}
         book={book} busy={busy} error={error} />}
     </main>
+}
+
+const activeKey = 'seat-relay.active'
+function App() {
+  const [today, setToday] = useState('')
+  const [error, setError] = useState('')
+  const [selection, setSelection] = useState(() => JSON.parse(sessionStorage.getItem(activeKey)))
+  const [query, setQuery] = useState(selection?.query ?? {
+    origin: stops[0], destination: stops[2], count: 1, date: ''
+  })
+  const [receipt, setReceipt] = useState(null)
+  const [tickets, setTickets] = useState(false)
+  useEffect(() => {
+    calendar().then(date => {
+      setToday(date)
+      if (selection && selection.service.date < date) start()
+      setQuery(q => ({ ...q, date: selection?.service.date >= date ? selection.service.date : travelDate(Date.parse(date), 1) }))
+    }).catch(e => setError(e.message))
+  }, [])
+  function pick(result) {
+    const selected = { ...result, query, token: crypto.randomUUID() }
+    sessionStorage.setItem(activeKey, JSON.stringify(selected))
+    setSelection(selected)
+    window.scrollTo(0, 0)
+  }
+  function start() {
+    sessionStorage.removeItem(activeKey)
+    setSelection(null)
+    setReceipt(null)
+    setTickets(false)
+    window.scrollTo(0, 0)
+  }
+  function show(data) {
+    remember(data.service, data.own)
+    start()
+    setReceipt(data)
+    setTickets(true)
+  }
+  return <>
+    <header><div className="bar">
+      <div className="logo"><BusFront size={26} />Seat Relay</div>
+      {!selection && <nav>
+        <button aria-pressed={!tickets} onClick={start}>Search</button>
+        <button aria-pressed={tickets} onClick={() => {
+          setReceipt(null)
+          setTickets(true)
+        }}><Ticket size={18} />My bookings</button>
+      </nav>}
+    </div></header>
+    {selection ? <Coach selection={selection} finish={show} back={start} /> :
+      tickets ? <Tickets receipt={receipt} show={show} start={start} /> :
+      today ? <SearchPage today={today} query={query} setQuery={setQuery} pick={pick} /> :
+      <main>{error ? <p role="alert">{error} <button onClick={() => location.reload()}>Retry</button></p> : 'Loading timetable…'}</main>}
   </>
 }
 

@@ -14,7 +14,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 small { color: var(--muted); font-size: 13px; display: block }
 header { background: white; border-bottom: 1px solid var(--line) }
 .bar, main { width: min(1350px, 94%); margin: auto }
-.bar, .logo, .stops, .passenger, .mapTitle, .legend, .front, .caption, .modes, footer, .journey, .journey button, .checkout, .tag, .hint, .timer, .confirmed, .primary {
+.bar, .logo, .mapTitle, .legend, .front, .caption, .modes, footer, .journey, .journey button, .checkout, .tag, .hint, .timer, .confirmed, .primary {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -22,16 +22,6 @@ header { background: white; border-bottom: 1px solid var(--line) }
 .bar { justify-content: space-between; min-height: 76px }
 .logo { font-size: 23px; font-weight: 770; letter-spacing: -.9px }
 .logo svg { color: var(--blue) }
-.route { text-align: center }
-.stop { position: relative; text-align: left; min-width: 0 }
-.stop span { position: absolute; top: 5px; left: 13px; font-size: 11px; color: var(--muted); pointer-events: none }
-.stop svg { position: absolute; right: 12px; top: 17px; pointer-events: none; color: var(--muted) }
-.stops select { appearance: none; width: 100%; padding: 19px 38px 6px 12px; border: 1px solid var(--line);
-  border-radius: 9px; font: inherit; font-weight: 650; color: inherit; background: white; cursor: pointer }
-.stops select:disabled { opacity: 1; cursor: default }
-.stops svg { flex-shrink: 0 }
-.passenger { font-size: 14px; font-weight: 600 }
-.passenger button { padding: 8px; display: flex; border: 1px solid var(--line); border-radius: 8px }
 main { padding: 22px 0 }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 20px }
 .viewer, aside, footer, dialog { border-radius: 16px; background: white; border: 1px solid var(--line) }
@@ -129,8 +119,6 @@ dialog .mapTitle button { display:flex; padding:6px }
   .layout { grid-template-columns: minmax(0, 1fr) }
   .scene { min-height: clamp(300px, 48vh, 500px) }
   .bar { flex-wrap: wrap; padding: 12px 0 }
-  .route { order: 1; width: 100%; display: flex; align-items: center; justify-content: space-between }
-  .stops { font-size: 14px }
   .mapToggle { display: flex; align-items: center; gap: 8px; font-weight: 600; width: 100%; justify-content: space-between }
   .map { display: none }
   .expanded .map { display: block; margin-top: 16px }
@@ -144,11 +132,6 @@ dialog .mapTitle button { display:flex; padding:6px }
 @media (max-width: 640px) {
   main { padding: 12px 0 }
   .logo { font-size: 20px }
-  .route { display: block; text-align: left }
-  .stops { gap: 5px; font-size: clamp(12px, 3.6vw, 14px); display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) }
-  .stops select { min-width: 0; padding: 19px 27px 7px 8px }
-  .stop span { left: 9px }
-  .stop svg { right: 8px; width: 15px }
   .caption { flex-wrap: wrap }
   .modes { display: grid; grid-template-columns: repeat(3,1fr); gap: 0; padding: 0 6px }
   .modes button { padding: 11px 0 9px }
@@ -159,7 +142,6 @@ dialog .mapTitle button { display:flex; padding:6px }
   .tag { top: 10px; left: 10px }
   .hint { bottom: 10px; right: 10px }
   .walk { right: 10px }
-  .passenger { font-size: 12px }
   .summary { display: flex; flex-wrap: wrap; width: 100%; align-items: center; justify-content: space-between; padding: 0 }
   .summary h2 { font-size: 16px }
   .journey { width: 100%; align-items: stretch }
@@ -170,10 +152,119 @@ dialog .mapTitle button { display:flex; padding:6px }
   .primary { flex: 1; padding: 13px 10px }
 }
 @media (max-width: 370px) {
-  .passenger { font-size: 11px; gap: 5px }
   .hint { display: none }
   .modes button { font-size: 11px }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important }
+}
+h1 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -1px; line-height: 1.25 }
+nav, nav button, .coachBar, .people, .field span, .departure b, .departure small, .actions, .private button, .saved, .receipt h1 {
+  display: flex; align-items: center; gap: 8px
+}
+nav button, .coachBar button, .people button, .actions button, .private button {
+  padding: 10px 14px; border-radius: 9px; font-weight: 600; font-size: 14px
+}
+nav button[aria-pressed=true], .people button[aria-pressed=true], .coachBar button, .private button, .actions button:not(.primary) {
+  background: #e9f0ff; color: #1645ad
+}
+.page { max-width: 1180px; padding: 38px 0 }
+.sub { color: var(--muted); margin: 8px 0 22px }
+.searchForm, .departure, .panel {
+  background: white; border: 1px solid var(--line); border-radius: 15px; padding: 22px;
+  box-shadow: 0 4px 14px #20365306
+}
+.searchForm fieldset {
+  display: grid; gap: 12px; border: none; padding: 0; margin: 0; min-width: 0;
+  grid-template-columns: 1.3fr auto 1.3fr 1.05fr .76fr auto; align-items: end
+}
+.field { display: grid; gap: 8px; min-width: 0; position: relative }
+.field span { color: var(--muted); font-size: 13px; font-weight: 600 }
+.field :is(select,input) {
+  background: white; border: 1px solid #bccada; border-radius: 9px; padding: 0 13px;
+  height: 50px; font: inherit; font-weight: 550; color: inherit; width: 100%; min-width: 0
+}
+.field select { appearance: none; padding-right: 38px; cursor: pointer }
+.field > svg { position: absolute; bottom: 16px; right: 14px; color: var(--muted); pointer-events: none }
+.swap { color: var(--blue); display: grid; place-items: center; width: 34px; height: 50px }
+.searchForm .primary { height: 50px }
+.searchForm fieldset:disabled { opacity: .78 }
+.page > .note { margin-top: 10px; color: var(--muted) }
+.results { margin-top: 30px; display: grid; gap: 12px; animation: appear .24s ease-out }
+.departure { display: grid; grid-template-columns: 1fr 1.7fr 1fr .55fr auto; gap: 22px; align-items: center }
+.departure b { font-size: 16px }
+.departure b svg { color: var(--blue) }
+.departure small { margin-top: 4px }
+.departure .times { margin: 0; justify-content: space-around; gap: 8px; border-inline: 1px solid var(--line); padding: 0 14px }
+.departure .times small { font-size: 12px; flex-direction: column; gap: 2px; white-space: nowrap }
+.departure .times span { font-size: 13px }
+.departure strong { font-size: 21px }
+.coachBar, .people { margin-bottom: 14px; flex-wrap: wrap; gap: 14px }
+.coachBar span { font-size: 14px; color: var(--muted); margin-left: auto }
+.people button { background: white; border: 1px solid var(--line) }
+.people button[aria-pressed=true] { border-color: #92b3ff }
+.narrow { max-width: 590px; display: grid; gap: 16px }
+.panel .primary { margin-top: 12px }
+.saved { width: 100%; text-align: left; justify-content: space-between }
+.receipt .panel { animation: appear .2s ease-out }
+.receipt h1 { font-size: 25px }
+.receipt h1 svg { color: #12805c }
+.receipt .note, .panel .note { color: var(--muted) }
+.traveller { margin: 16px 0 0; overflow-wrap: anywhere }
+.traveller > b { font-size: 14px; color: var(--blue) }
+.boarding { padding: 8px 0 }
+.holdInfo { margin-top: 16px }
+dialog { width: min(510px, 94vw); max-height: 90dvh }
+dialog .mapTitle { margin-bottom: 14px }
+.actions { margin-top: 18px; flex-wrap: wrap }
+.actions .primary { margin-top: 0; padding: 12px 18px }
+.private code { display: block; margin: 12px 0; font-size: 14px; overflow-wrap: anywhere }
+.private button { display: inline-flex; margin-right: 8px }
+.private .danger, .cancel button:first-of-type { color: #9c2828; background: #fff0ee }
+.cancel { margin-top: 14px }
+.cancel p { margin-bottom: 10px }
+@media (max-width: 1100px) {
+  .searchForm fieldset { grid-template-columns: 1fr auto 1fr }
+  .searchForm .field:nth-child(4) { grid-column: 1 }
+  .searchForm .field:nth-child(5) { grid-column: 2 / 4; grid-row: 2 }
+  .searchForm .primary { grid-column: 1 / -1 }
+  .departure { grid-template-columns: 1fr 1.6fr 1fr; gap: 12px }
+  .departure > div:nth-child(3) { grid-row: 2 }
+  .departure > div:nth-child(4) { grid-column: 2; text-align: center }
+  .departure > div:nth-child(4) small { justify-content: center }
+}
+@media (max-width: 720px) {
+  .page { padding: 22px 0 }
+  .searchForm, .departure, .panel, dialog { padding: 16px }
+  .searchForm fieldset { grid-template-columns: 1fr 1fr; position: relative }
+  .searchForm .field:nth-child(-n+3) { grid-column: 1 / -1 }
+  .searchForm .field:nth-child(5) { grid-column: 2; grid-row: auto }
+  .swap { position: absolute; right: 12px; top: 68px; transform: rotate(90deg); z-index: 1; height: 32px; background: #edf4ff; border-radius: 50% }
+  .departure { grid-template-columns: 1fr auto }
+  .departure .times { grid-column: 1 / -1; padding: 12px 0; border-inline: 0; border-block: 1px solid var(--line); justify-content: space-between }
+  .departure > div:nth-child(3) { grid-row: auto }
+  .departure > div:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right }
+  .departure .primary { font-size: 14px }
+  .departure b { font-size: 15px }
+  .departure small, .departure .times span { font-size: 12px }
+  .coachBar span { margin-left: 0; width: 100% }
+  .coachBar, .people { gap: 8px }
+  .people button { padding: 8px; font-size: 13px }
+  nav button { padding: 8px; font-size: 13px }
+  nav { gap: 2px }
+  .field input { font-size: 14px; padding: 0 6px }
+  .field > svg { right: 12px }
+  .field select { padding-right: 33px }
+  .private code { font-size: 12px }
+}
+@media (max-width: 390px) {
+  .bar .logo { font-size: 17px; gap: 4px }
+  nav button { font-size: 12px }
+  .departure .times span { font-size: 11px }
+  .departure .primary { padding: 11px 7px; font-size: 13px }
+}
+@media print {
+  .private, .actions { display: none }
+  .receipt .panel { border: none; box-shadow: none }
+  .traveller { break-inside: avoid }
 }
