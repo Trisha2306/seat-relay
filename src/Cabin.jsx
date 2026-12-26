@@ -12,7 +12,7 @@ function createCabin(canvas, choose) {
   camera.rotation.order = 'YXZ'
   const ray = new THREE.Raycaster()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let frame, animation, pointer, disposed = false
+  let frame, animation, pointer, disposed = false, front = false
   function draw() {
     if (disposed) return
     if (animation) {
@@ -28,13 +28,16 @@ function createCabin(canvas, choose) {
     }
     renderer.render(scene, camera)
   }
-  const { marker, hitboxes } = buildCoach(scene, () => { if (!animation) draw() })
+  const { marker, hitboxes, setRoute } = buildCoach(scene, () => { if (!animation) draw() })
+  function updateLens() {
+    camera.fov = front && camera.aspect >= 1 ? 58 : camera.aspect < 1 ? 87 : 75
+    camera.updateProjectionMatrix()
+  }
   function resize() {
     const { width, height } = canvas.getBoundingClientRect()
     if (!width || !height) return
     camera.aspect = width / height
-    camera.fov = camera.aspect < 1 ? 87 : 75
-    camera.updateProjectionMatrix()
+    updateLens()
     renderer.setSize(width, height, false)
     if (!animation) draw()
   }
@@ -42,14 +45,16 @@ function createCabin(canvas, choose) {
   observer.observe(canvas)
   function move(seat, mode) {
     cancelAnimationFrame(frame)
+    front = mode === 'front'
     const overview = mode === 'aisle'
+    updateLens()
     const inspect = mode === 'details'
-    const to = overview ? new THREE.Vector3(0, 1.64, 5.98) :
+    const to = front ? new THREE.Vector3(-.04, 1.53, -5.92) : overview ? new THREE.Vector3(0, 1.64, 6.38) :
       new THREE.Vector3(inspect ? Math.sign(seat.x) * .12 : seat.x, inspect ? 1.36 : 1.21,
         seat.z + (inspect ? -.36 : .014))
-    const heading = overview ? 0 : inspect ? -Math.sign(seat.x) * 2.12 :
+    const heading = front ? -.11 : overview ? 0 : inspect ? -Math.sign(seat.x) * 2.12 :
       -Math.sign(seat.x) * (seat.position === 'Window' ? .83 : .42)
-    const angle = overview ? -.18 : inspect ? -.57 : -.07
+    const angle = front ? -.08 : overview ? -.18 : inspect ? -.57 : -.07
     marker.position.set(seat.x, .52, seat.z)
     marker.visible = overview
     if (reduced.matches || camera.position.y === 0) {
@@ -93,24 +98,25 @@ function createCabin(canvas, choose) {
   const events = { pointerdown: down, pointermove: drag, pointerup: up, pointercancel: up }
   for (const [key, action] of Object.entries(events)) canvas.addEventListener(key, action)
   return {
-    move,
+    move, setRoute,
     dispose() {
       disposed = true
       observer.disconnect()
       cancelAnimationFrame(frame)
       for (const [key, action] of Object.entries(events)) canvas.removeEventListener(key, action)
-      for (const mesh of [...scene.children, ...hitboxes]) {
+      for (const mesh of hitboxes) mesh.geometry.dispose()
+      scene.traverse(mesh => {
         mesh.geometry?.dispose()
         mesh.material?.map?.dispose()
         mesh.material?.dispose()
         if (mesh.isInstancedMesh) mesh.dispose()
-      }
+      })
       renderer.dispose()
     }
   }
 }
 
-export default function Cabin({ selected, choose, mode }) {
+export default function Cabin({ selected, choose, mode, route }) {
   const canvas = useRef(null)
   const player = useRef(null)
   const latest = useRef(choose)
@@ -124,8 +130,11 @@ export default function Cabin({ selected, choose, mode }) {
     player.current = createCabin(canvas.current, id => latest.current(id))
     return () => player.current.dispose()
   }, [])
+  useEffect(() => {
+    player.current?.setRoute(route.origin, route.destination)
+  }, [route.origin, route.destination])
   useEffect(() => { player.current?.move(seats[selected - 1], mode) }, [selected, mode])
   return fallback ? <div className="fallback" style={{ backgroundImage: 'url(' + fields + ')' }}>
     <p>3D requires WebGL 2. You can still book from the seat map.</p>
-  </div> : <canvas ref={canvas} aria-label="3D coach. Drag to look around or select a seat on the map." />
+  </div> : <canvas ref={canvas} aria-label={route.origin + " to " + route.destination + ". 3D coach. Drag to look around or select a seat on the map."} />
 }

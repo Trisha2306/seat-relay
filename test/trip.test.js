@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { MongoClient } from 'mongodb'
-import { seats, initialTrip, holdMs, change, inventory, suggest } from '../shared/trip.js'
+import { seats, initialTrip, holdMs, change, inventory, suggest, routeFor } from '../shared/trip.js'
 import { createApp } from '../server/app.js'
 import { openTrip } from '../server/store.js'
 
@@ -27,10 +27,26 @@ test('prefer a through seat, otherwise the shortest walk. Empty legs return null
 test('invalid plans, missing consent and unavailable seats leave the trip intact', () => {
   const trip = initialTrip()
   assert.throws(() => change(trip, { ...hold, consent: false }, 0), /Confirm/)
-  for (const plan of [[14], [14, 51], [14, '12'], [14, 14], [14, 0]]) {
+  for (const plan of [[null, null], [14], [14, 51], [14, '12'], [14, 14], [14, 0]]) {
     assert.throws(() => change(trip, { ...hold, plan }, 0))
   }
   assert.deepEqual(trip, initialTrip())
+})
+
+test('single-leg bookings reserve only the requested stretch and restore its endpoints', () => {
+  const trip = { ...initialTrip(), free: [[14], [14]] }
+  const first = suggest(trip.free, 0, 1)
+  const second = suggest(trip.free, 1, 2)
+  assert.deepEqual(first, [14, null])
+  assert.deepEqual(second, [null, 14])
+  const held = change(trip, { ...hold, plan: first, consent: false }, 0)
+  assert.deepEqual(inventory(held, 1), [[], [14]])
+  const both = change(held, { ...hold, token: randomUUID(), plan: second, consent: false }, 1)
+  assert.deepEqual(inventory(both, 2), [[], []])
+  assert.equal(routeFor(both.reservations[0].plan).destination, 'Tuni')
+  assert.equal(routeFor(both.reservations[1].plan).origin, 'Tuni')
+  assert.equal(routeFor(hold.plan).destination, 'Rajahmundry')
+  assert.throws(() => change(held, { ...hold, token: randomUUID(), plan: [14, 14] }, 2), /taken/)
 })
 
 test('hold expires at the exact deadline and both seats reopen', () => {

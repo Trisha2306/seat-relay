@@ -10,11 +10,11 @@
 body, p, h2 { margin: 0 }
 button { color: inherit; font: inherit; background: none; border: none; padding: 0; cursor: pointer; transition: background .18s, color .18s, transform .18s }
 button:disabled { cursor: default }
-button:focus-visible, input:focus-visible { outline: 3px solid #ed9d34; outline-offset: 2px }
+select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #ed9d34; outline-offset: 2px }
 small { color: var(--muted); font-size: 13px; display: block }
 header { background: white; border-bottom: 1px solid var(--line) }
 .bar, main { width: min(1350px, 94%); margin: auto }
-.bar, .logo, .route b, .passenger, .mapTitle, .legend, .front, .caption, .modes, footer, .journey, .journey button, .checkout, .tag, .hint, .timer, .confirmed, .primary {
+.bar, .logo, .stops, .passenger, .mapTitle, .legend, .front, .caption, .modes, footer, .journey, .journey button, .checkout, .tag, .hint, .timer, .confirmed, .primary {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -23,7 +23,10 @@ header { background: white; border-bottom: 1px solid var(--line) }
 .logo { font-size: 23px; font-weight: 770; letter-spacing: -.9px }
 .logo svg { color: var(--blue) }
 .route { text-align: center }
-.route b { font-size: 17px; letter-spacing: -.25px }
+.stops select { padding: 5px 6px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-weight: 650; color: inherit; background: white; cursor: pointer }
+.stops select:disabled { opacity: 1; cursor: default }
+.stops svg { flex-shrink: 0 }
+.route small { margin-top: 3px }
 .passenger { font-size: 14px; font-weight: 600 }
 .passenger button { padding: 8px; display: flex; border: 1px solid var(--line); border-radius: 8px }
 main { padding: 22px 0 }
@@ -94,7 +97,7 @@ dialog .primary { width: 100%; margin-top: 20px }
   .scene { min-height: clamp(300px, 48vh, 500px) }
   .bar { flex-wrap: wrap; padding: 12px 0 }
   .route { order: 1; width: 100%; display: flex; align-items: center; justify-content: space-between }
-  .route b { font-size: 14px }
+  .stops { font-size: 14px }
   .mapToggle { display: flex; align-items: center; gap: 8px; font-weight: 600; width: 100%; justify-content: space-between }
   .map { display: none }
   .expanded .map { display: block; margin-top: 16px }
@@ -110,7 +113,11 @@ dialog .primary { width: 100%; margin-top: 20px }
   .logo { font-size: 20px }
   .route { display: block; text-align: left }
   .route small { font-size: 12px }
-  .modes { gap: 16px; padding: 0 12px }
+  .stops { gap: 5px; font-size: clamp(12px, 3.6vw, 14px) }
+  .stops select { min-width: 0; padding: 5px 3px }
+  .modes { justify-content: space-between }
+  .caption { flex-wrap: wrap }
+  .modes { gap: 6px; padding: 0 12px }
   .modes button, .caption, .caption small { font-size: 12px }
   .caption { padding: 10px 12px }
   .tag, .hint { font-size: 12px; padding: 8px 10px }

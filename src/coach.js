@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import cockpit from './cockpit.glb?url'
 import { seats } from '../shared/trip.js'
 import fields from './fields.webp'
 
@@ -81,27 +83,81 @@ export function buildCoach(scene, invalidate) {
   const horizon = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 26, 128, 1, true), outside)
   horizon.position.y = 1.2
   scene.add(horizon)
-  box(material(0x698153), 0, -11.85, 0, 40, .1, 40)
+  box(material(0x698153), 0, -1.39, 0, 40, .1, 40)
+  box(material(0x53595c), 1.7, -1.27, -12, 7.6, .1, 9)
+  for (const x of [-1.95, 5.35]) box(shell, x, -1.215, -12, .12, .01, 9)
+  for (let i = 0; i < 3; i++) box(shell, 1.7, -1.215, -9 - i * 3, .12, .01, 1.45)
   scene.background = new THREE.Color(0xb9d4eb)
-  box(floor, 0, -.06, 0, 2.5, .12, 12.8)
-  box(ceiling, 0, 2.09, 0, 2.5, .1, 12.8)
-  box(shell, 0, 1, 6.35, 2.5, 2, .1)
-  box(trim, 0, .47, -6.3, 2.5, .94, .18, .07)
-  box(black, .64, .99, -6.06, .54, .08, .12, .04)
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(.21, .025, 12, 36), black)
-  wheel.position.set(.63, 1, -5.96)
-  wheel.rotation.x = -.65
-  scene.add(wheel)
+  box(floor, 0, -.06, 0, 2.5, .12, 13.5)
+  box(ceiling, 0, 2.09, 0, 2.5, .1, 13.5)
+  box(shell, 0, 1, 6.7, 2.5, 2, .1)
+  const front = new THREE.Group()
+  scene.add(front)
+  new GLTFLoader().load(cockpit, ({ scene: model }) => {
+    model.traverse(mesh => {
+      if (mesh.material?.name === 'Mirror') {
+        mesh.material.metalness = .25
+        mesh.material.color.set(0x93a9b9)
+      }
+    })
+    front.add(model)
+    invalidate()
+  })
+  const display = document.createElement('canvas')
+  display.width = 1024
+  display.height = 96
+  const ctx = display.getContext('2d')
+  const map = new THREE.CanvasTexture(display)
+  map.colorSpace = THREE.SRGBColorSpace
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.34, .126),
+    new THREE.MeshBasicMaterial({ map }))
+  board.position.set(0, 1.994, -7.994)
+  scene.add(board)
+
+  function setRoute(origin, destination) {
+    ctx.fillStyle = '#101722'
+    ctx.fillRect(0, 0, display.width, display.height)
+    ctx.fillStyle = '#ffc267'
+    ctx.font = 'bold 59px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText((origin + '  →  ' + destination).toUpperCase(), 512, 49, 960)
+    map.needsUpdate = true
+    navContext.fillStyle = '#0b1a2b'
+    navContext.fillRect(0, 0, 512, 280)
+    navContext.fillStyle = '#90f1e1'
+    navContext.font = '40px system-ui, sans-serif'
+    navContext.fillText('Destination', 256, 80)
+    navContext.fillStyle = '#fff'
+    navContext.font = 'bold 56px system-ui, sans-serif'
+    navContext.fillText(destination, 256, 176, 475)
+    navMap.needsUpdate = true
+    invalidate()
+  }
+
+  const nav = document.createElement('canvas')
+  nav.width = 512
+  nav.height = 280
+  const navContext = nav.getContext('2d')
+  navContext.textAlign = 'center'
+  const navMap = new THREE.CanvasTexture(nav)
+  navMap.colorSpace = THREE.SRGBColorSpace
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.229, .123),
+    new THREE.MeshBasicMaterial({ map: navMap }))
+  screen.position.set(.265, .944, -7.797)
+  scene.add(screen)
+  box(floor, 0, -.002, 0, .47, .012, 13.48)
   for (const s of [-1, 1]) {
-    box(shell, s * 1.23, .39, 0, .09, .78, 12.7)
-    box(trim, s * 1.2, .79, 0, .13, .065, 12.7, .025)
-    box(shell, s * 1.22, 1.95, 0, .1, .22, 12.7)
-    box(trim, s * .93, 1.85, 0, .58, .09, 12.7, .04)
-    box(ceiling, s * .92, 1.8, 0, .55, .035, 12.7)
-    box(lamp, s * .68, 1.775, 0, .025, .02, 12.68)
-    box(gold, s * .265, .003, 0, .018, .005, 12.6)
-    for (let i = 0; i < 7; i++) {
-      const z = -6.25 + i * 2.04
+    box(shell, s * 1.23, .39, 0, .09, .78, 13.5)
+    box(trim, s * 1.2, .79, 0, .13, .065, 13.5, .025)
+    box(shell, s * 1.22, 1.95, 0, .1, .22, 13.5)
+    box(trim, s * .93, 1.85, .25, .58, .09, 13, .04)
+    box(ceiling, s * .92, 1.8, .25, .55, .035, 13)
+    box(lamp, s * .68, 1.775, .25, .025, .02, 12.97)
+    box(gold, s * .23, .003, 0, .018, .005, 13.45)
+    for (let i = 0; i < 8; i++) {
+      const z = -6.65 + i * 1.89
+      if (i === 0) continue
       box(trim, s * 1.22, 1.34, z, .08, 1.1, .12, .025)
       for (let n = 0; n < 6; n++) {
         box(navy, s * (1.145 - .018 * (n % 2)), 1.32, z + .09 + n * .031, .045, 1.04, .043, .018)
@@ -125,8 +181,8 @@ export function buildCoach(scene, invalidate) {
     box(navy, x, .7, z + .334, .37, .2, .026, .012, .09)
     box(steel, x, .81, z + .336, .35, .012, .02)
     for (const s of [-1, 1]) {
-      box(black, x + s * .24, .56, z + .08, .043, .23, .057, .02)
-      box(trim, x + s * .24, .666, z - .015, .052, .06, .36, .025)
+      box(black, x + s * .22, .56, z + .08, .043, .23, .057, .02)
+      box(trim, x + s * .22, .666, z - .015, .052, .06, .36, .025)
     }
     const number = new THREE.Mesh(new THREE.PlaneGeometry(.09, .045), plate(id))
     number.position.set(x, 1.308, z + .37)
@@ -152,5 +208,5 @@ export function buildCoach(scene, invalidate) {
   const fill = new THREE.DirectionalLight(0xd9edff, 1.15)
   fill.position.set(4, 2, -4)
   scene.add(fill)
-  return { hitboxes, marker }
+  return { hitboxes, marker, setRoute }
 }

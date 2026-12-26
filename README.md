@@ -6,7 +6,7 @@ A bus can have an empty seat on every stretch of a route and still have no singl
 
 ## Try the journey
 
-1. The Visakhapatnam–Rajahmundry departure has eight available seats on each stretch. The two sets have no common seat.
+1. Select the boarding stop and destination. Open **Front view** to see the selected journey on the sign above the windshield and the destination on the dashboard. For the full Visakhapatnam–Rajahmundry departure, eight seats are available on each stretch. The two sets have no common seat.
 2. Drag inside the cabin to look around. Select a seat on the map or tap an available seat in the cabin. The seat map and camera share the same 50 positions.
 3. Switch from **Seat 14** to **Seat 12** in the journey bar. The first is a right window seat and the second a left aisle seat in the same row. The change happens at Tuni.
 4. Review the two seats, accept the change and hold the reservation for two minutes. Confirm it, release the hold or wait for expiry. There is no payment.
@@ -27,10 +27,10 @@ Open http://127.0.0.1:3048. Set `MONGODB_URI` to use another MongoDB host. For d
 
 ## Implementation
 
-- React renders the map, journey controls and checkout. Three.js builds the coach from shared seat coordinates and animates a camera between positions. The scenery is an illustrative panorama. A 2D map remains usable without WebGL 2.
-- `shared/trip.js` tracks two sets of available seats and prioritises a common seat. If none exists, it minimises row changes and uses a half-row penalty for crossing the aisle. Empty stretches return no plan.
+- React renders the map, journey controls and checkout. Three.js loads the Blender cockpit from a GLB file, builds the passenger area from shared seat coordinates and animates a camera between positions. The scenery is an illustrative panorama. A 2D map remains usable without WebGL 2.
+- `shared/trip.js` tracks two sets of available seats. A null entry in a plan means the passenger does not travel on that stretch. For a full journey it prioritises a common seat. If none exists, it minimises row changes and uses a half-row penalty for crossing the aisle. Empty stretches return no plan.
 - Express exposes `GET /api/trip` for availability and `POST /api/trip` for hold, confirm and release. A random per-session key identifies a reservation. The client refreshes availability every two seconds.
-- MongoDB stores one trip document. A conditional replacement checks the revision and saves the entire pair once. In a race the API rereads the trip and validates both seats again, up to three attempts. A conflict returns HTTP 409. The API rejects invalid requests with 400 and reports storage failures with 503.
+- MongoDB stores one trip document. A conditional replacement checks the revision and saves the whole plan once. In a race the API rereads the trip and validates all requested seats again, up to three attempts. A conflict returns HTTP 409. The API rejects invalid requests with 400 and reports storage failures with 503.
 
 ## Tests
 

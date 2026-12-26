@@ -5,8 +5,8 @@ export const seats = Array.from({ length: 50 }, (_, index) => {
   const column = (index + 2) % 4
   return {
     id: index + 1, row, column,
-    x: [-0.86, -0.36, 0.36, 0.86][column],
-    z: -4.95 + row * 0.88,
+    x: [-0.965, -0.49, 0.49, 0.965][column],
+    z: -5.57 + row * 0.94,
     side: column < 2 ? 'Left' : 'Right',
     position: column === 0 || column === 3 ? 'Window' : 'Aisle'
   }
@@ -23,7 +23,19 @@ export function inventory(trip, now) {
   return trip.free.map((pool, leg) => pool.filter(id => !used.some(r => r.plan[leg] === id)))
 }
 
-export function suggest(free) {
+// A null entry means the passenger is off the bus on that leg.
+export function routeFor(plan) {
+  const from = plan[0] === null ? 1 : 0
+  const to = plan[1] === null ? 1 : 2
+  return { from, to, origin: stops[from], destination: stops[to] }
+}
+
+export function suggest(free, from = 0, to = 2) {
+  if (to - from === 1) {
+    const id = free[from][0]
+    if (!id) return null
+    return from === 0 ? [id, null] : [null, id]
+  }
   const direct = free[0].find(id => free[1].includes(id))
   if (direct) return [direct, direct]
   let best = null
@@ -57,10 +69,11 @@ export function change(trip, action, now) {
   const reservations = trip.reservations.filter(r => r.confirmed || r.expires > now)
   const existing = reservations.find(r => r.token === token)
   if (type === 'hold') {
-    if (!Array.isArray(plan) || plan.length !== 2 || !plan.every(id => Number.isInteger(id) && seats[id - 1])) {
-      throw new BookingError('Choose one seat for each stretch.', 400)
+    if (!Array.isArray(plan) || plan.length !== 2 || plan.every(id => id === null) ||
+      !plan.every(id => id === null || (Number.isInteger(id) && seats[id - 1]))) {
+      throw new BookingError('Choose one seat for each stretch you travel.', 400)
     }
-    if (plan[0] !== plan[1] && consent !== true) {
+    if (!plan.includes(null) && plan[0] !== plan[1] && consent !== true) {
       throw new BookingError('Confirm the change at Tuni first.', 400)
     }
     if (existing) {
@@ -68,7 +81,7 @@ export function change(trip, action, now) {
       throw new BookingError('This reference is already in use.')
     }
     const free = inventory(trip, now)
-    if (!plan.every((id, i) => free[i].includes(id))) {
+    if (!plan.every((id, i) => id === null || free[i].includes(id))) {
       throw new BookingError('A seat was taken. Choose a new journey.')
     }
     reservations.push({ token, plan, expires: now + holdMs, confirmed: false })
