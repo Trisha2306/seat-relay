@@ -1,0 +1,92 @@
+export const stops = ['Visakhapatnam', 'Tuni', 'Rajahmundry']
+export const holdMs = 120000
+export const seats = Array.from({ length: 50 }, (_, index) => {
+  const row = Math.floor((index + 2) / 4)
+  const column = (index + 2) % 4
+  return {
+    id: index + 1, row, column,
+    x: [-0.86, -0.36, 0.36, 0.86][column],
+    z: -4.95 + row * 0.88,
+    side: column < 2 ? 'Left' : 'Right',
+    position: column === 0 || column === 3 ? 'Window' : 'Aisle'
+  }
+})
+
+export function initialTrip() {
+  // A busy departure with no through seat but several possible changes.
+  const free = [[1, 8, 14, 21, 28, 33, 40, 45], [4, 12, 18, 26, 32, 37, 44, 50]]
+  return { revision: 0, free, reservations: [] }
+}
+
+export function inventory(trip, now) {
+  const used = trip.reservations.filter(r => r.confirmed || r.expires > now)
+  return trip.free.map((pool, leg) => pool.filter(id => !used.some(r => r.plan[leg] === id)))
+}
+
+export function suggest(free) {
+  const direct = free[0].find(id => free[1].includes(id))
+  if (direct) return [direct, direct]
+  let best = null
+  let distance = Infinity
+  for (const a of free[0]) {
+    for (const b of free[1]) {
+      const first = seats[a - 1]
+      const next = seats[b - 1]
+      const cost = Math.abs(first.row - next.row) + (first.side !== next.side ? 0.5 : 0)
+      if (cost < distance) {
+        best = [a, b]
+        distance = cost
+      }
+    }
+  }
+  return best
+}
+
+export class BookingError extends Error {
+  constructor(message, status = 409) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function change(trip, action, now) {
+  const { type, token, plan, consent } = action ?? {}
+  if (typeof token !== 'string' || !/^[a-f0-9-]{36}$/i.test(token)) {
+    throw new BookingError('Invalid booking reference.', 400)
+  }
+  const reservations = trip.reservations.filter(r => r.confirmed || r.expires > now)
+  const existing = reservations.find(r => r.token === token)
+  if (type === 'hold') {
+    if (!Array.isArray(plan) || plan.length !== 2 || !plan.every(id => Number.isInteger(id) && seats[id - 1])) {
+      throw new BookingError('Choose one seat for each stretch.', 400)
+    }
+    if (plan[0] !== plan[1] && consent !== true) {
+      throw new BookingError('Confirm the change at Tuni first.', 400)
+    }
+    if (existing) {
+      if (existing.plan.every((id, i) => id === plan[i])) return trip
+      throw new BookingError('This reference is already in use.')
+    }
+    const free = inventory(trip, now)
+    if (!plan.every((id, i) => free[i].includes(id))) {
+      throw new BookingError('A seat was taken. Choose a new journey.')
+    }
+    reservations.push({ token, plan, expires: now + holdMs, confirmed: false })
+  } else if (type === 'confirm') {
+    if (!existing) throw new BookingError('Your hold expired. Choose again.')
+    if (existing.confirmed) return trip
+    reservations[reservations.indexOf(existing)] = { ...existing, confirmed: true }
+  } else if (type === 'release') {
+    if (existing?.confirmed) throw new BookingError('This journey is already confirmed.')
+    if (!existing) return trip
+    reservations.splice(reservations.indexOf(existing), 1)
+  } else {
+    throw new BookingError('Unknown action.', 400)
+  }
+  return { ...trip, revision: trip.revision + 1, reservations }
+}
+
+export function view(trip, token, now) {
+  const own = trip.reservations.find(r => r.token === token && (r.confirmed || r.expires > now))
+  return { free: inventory(trip, now), own, now }
+}
